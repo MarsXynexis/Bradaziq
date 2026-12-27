@@ -6,10 +6,10 @@
 | Tema | *Agentic Era: Human-AI Collaboration in the Digital Economy* |
 | Acuan dokumen | [SRS-agentic-b2b-supplier-erp.md](./SRS-agentic-b2b-supplier-erp.md), [Guidebook - Software Developer.pdf](./Guidebook/Software%20Development/Guidebook%20-%20Software%20Developer.pdf) |
 | Stack terpasang | Laravel 13 (PHP 8.4.29), React 19 + TypeScript (Inertia v3), Tailwind CSS v4 + shadcn/ui, Laravel Reverb, Prism PHP + Google Gemini, DomPDF, Midtrans PHP, Predis, Pest 5, Neon PostgreSQL 18 |
-| Tanggal mulai roadmap | 23 Desember 2026 |
-| Batas unggah & *code freeze* | **6 Januari 2027, 23:59 WIB** (14 hari kalender tersisa) |
+| Tanggal pembaruan roadmap | 27 Desember 2026 |
+| Batas unggah & *code freeze* | **6 Januari 2027, 23:59 WIB** (9 hari penuh tersisa: 28 Des s.d. 6 Jan) |
 | Target aktif *live deployment* | Minimal hingga **19 Januari 2027, 23:59 WIB** (disarankan hingga 30 Januari 2027) |
-| Posisi saat ini | Neon PostgreSQL 18 terhubung, PHP 8.4 lokal aktif, dan **Fase 1 selesai & terverifikasi** |
+| Posisi saat ini | Neon PostgreSQL 18 terhubung, PHP 8.4 lokal aktif, dan **Fase 1 selesai & terverifikasi** (`35a6643`) |
 
 > [!IMPORTANT]
 > Penanda waktu resmi adalah server Dashboard Peserta (`league.gdgocipb.com`). Keterlambatan 1 menit otomatis ditolak sistem. Target internal pengunggahan karya Preliminary adalah **6 Januari 2027 pukul 18:00 WIB** agar ada waktu cadangan 6 jam.
@@ -20,37 +20,33 @@
 
 ```mermaid
 flowchart LR
-    F1["Fase 1: Fondasi DB & Seeder (Selesai, 23 Des)"] --> F2["Fase 2: Domain Services & Adapter (24-25 Des)"]
-    F2 --> F3["Fase 3: Agen AI, Reverb & Scheduler (26-27 Des)"]
-    F2 --> F4["Fase 4: API, Webhook & 10 Halaman UI (28-30 Des)"]
+    F1["Fase 1: Fondasi DB & Seeder (Selesai, 23-27 Des)"] --> F2["Fase 2: Domain Services & Adapter (28 Des)"]
+    F2 --> F3["Fase 3: Agen AI, Reverb & Scheduler (29-30 Des)"]
+    F2 --> F4["Fase 4: API, Webhook & 10 Halaman UI (31 Des-2 Jan)"]
     F3 --> F4
-    F4 --> F5["Fase 5: QA, AC-01..AC-10 & Coverage (31 Des-1 Jan)"]
-    F5 --> F6["Fase 6: VPS Deploy, HTTPS & Freeze Tag (2-3 Jan)"]
-    F6 --> F7["Fase 7: Dokumen, Video & Poster (4-6 Jan)"]
+    F4 --> F5["Fase 5: QA, AC-01..AC-10 & Coverage (3 Jan)"]
+    F5 --> F6["Fase 6: VPS Deploy, HTTPS & Freeze Tag (4 Jan)"]
+    F6 --> F7["Fase 7: Dokumen, Video & Poster (5-6 Jan)"]
     F7 --> F8["Fase 8: Freeze, Voting, Pitch & Final (7-30 Jan)"]
 ```
 
 ---
 
-## 2. Jadwal Harian (23 Des 2026 s.d. 30 Jan 2027)
+## 2. Jadwal Harian Speedrun (28 Des 2026 s.d. 30 Jan 2027)
 
 | Tanggal | Fase | Fokus Utama & Target Keluaran | Milestone Kompetisi |
 | :--- | :--- | :--- | :--- |
-| 23 Des 2026 | Fase 1 | Setup Neon PostgreSQL 18, PHP 8.4.29, migrasi 18 tabel, 21 enum, 17 model + `User` role, policy/gate, `DemoDataSeeder`, verifikasi Pest/PHPStan/Pint | Reguler Registration masih dibuka s.d. 4 Jan |
-| 24 Des 2026 | Fase 2A | Bangun `PricingService`, `InventoryService` (`SELECT ... FOR UPDATE`), `ProductMatcherService` (+ alias `LEARNED`), `AuditService`, `BackorderAllocator` | |
-| 25 Des 2026 | Fase 2B | Bangun `WhatsAppService` (+ fallback), `MidtransService` (+ Status API), `PdfDocumentService`, `FulfillmentService` (EXECUTE only), `DemoResetService`, + uji Pest domain | Ajukan template WA Utility ke Meta (Isu Terbuka #3) |
-| 26 Des 2026 | Fase 3A | Bangun 9 tool READ/DRAFT + guardrail `FR-AGT-04`/`05`, prompt sistem anti-injection, integrasi Prism PHP + Gemini, `AgentStepLogger` | |
-| 27 Des 2026 | Fase 3B | Bangun `InboundMessageRouter`, `RunFulfillmentAgent` (job + lock per SO + retry 2x), event broadcast Laravel Reverb (`orders.{id}`, `agent-feed`), scheduler expiry 24 jam, uji AC-01/02/06/08/10 | |
-| 28 Des 2026 | Fase 4A | Tetapkan `DESIGN.md` (arah visual ERP), bangun semua controller & route webhook/internal (SRS 6.3), rate limit Simulator (10 pesan/mnt) & upload 5 MB | |
-| 29 Des 2026 | Fase 4B | Bangun shell ERP + halaman Login (kredensial demo), Dasbor, **WA Chat Simulator** 3 kolom, **Panel Agent Execution Log** real-time (Echo), Incoming Orders (Upload PO & Paste) | |
-| 30 Des 2026 | Fase 4C | Bangun halaman Detail/Tinjau SO (HITL Admin & Manajer), Antrean Persetujuan, Stok & Barang Masuk, Master Produk/Mitra, Audit Log, Pengaturan Demo | |
-| 31 Des 2026 | Fase 5A | Verifikasi end-to-end seluruh skenario `AC-01` s.d. `AC-10`, uji 20 pesanan sampel stabilitas model Gemini (Isu Terbuka #2), kunci `GEMINI_MODEL` | |
-| 1 Jan 2027 | Fase 5B | Lengkapi test Pest hingga cakupan logika domain >= 70% (`NFR-10`), jalankan `composer ci:check`, audit mobile/keyboard/kontras & Antislop Delivery Gate | |
-| 2 Jan 2027 | Fase 6A | Siapkan `Dockerfile`, `docker-compose.yml` (Caddy, `app`, `queue`, `reverb`, `scheduler`, `redis`), deploy ke VPS Linux dengan HTTPS publik, konek Neon PostgreSQL | |
-| 3 Jan 2027 | Fase 6B | Daftarkan webhook Meta & Midtrans Sandbox ke domain publik, uji end-to-end *live*, pasang *uptime monitor* & backup harian, *smoke test* juri <= 3 menit, tag git `v1.0-submission` | |
-| 4 Jan 2027 | Fase 7A | Susun **Proposal Teknis** (PDF, format Guidebook), **Surat Pernyataan Orisinalitas** (+ deklarasi AI), perbarui `README.md` 9 bagian di repo publik GitHub | **Batas akhir Reguler Registration (4 Jan)** |
-| 5 Jan 2027 | Fase 7B | Rekam **Video Demonstrasi** (90 dtk - 3 mnt, satu *take*, >=720p, naskah SRS 11.2), unggah ke YouTube (Unlisted) / Google Drive, desain **Poster Karya** 4:5 (`1080x1350`) + QR tanpa login | |
-| 6 Jan 2027 | Fase 7C | Final cek 3 berkas + 3 tautan, unggah via Dashboard Peserta target pukul 18:00 WIB, verifikasi ulang repo publik & akun demo | **Deadline Preliminary & Code Freeze (23:59 WIB)** |
+| 23-27 Des 2026 | Fase 1 | Selesai (`35a6643`): Neon PostgreSQL 18, PHP 8.4.29, migrasi 18 tabel, 21 enum, 17 model + `User` role, policy/gate, `DemoDataSeeder`, Pest/PHPStan/Pint PASS | Reguler Registration masih dibuka s.d. 4 Jan |
+| 28 Des 2026 | Fase 2 | Bangun seluruh domain service (`PricingService`, `InventoryService`, `ProductMatcherService`, `AuditService`, `BackorderAllocator`, `PdfDocumentService`, `WhatsAppService`, `MidtransService`, `FulfillmentService`, `DemoResetService`) + uji Pest Fase 2 | Cek status registrasi tim & ajukan 5 template WA Utility ke Meta |
+| 29 Des 2026 | Fase 3A | Bangun `AgentStepLogger`, 9 tool READ/DRAFT + guardrail `FR-AGT-04`/`05`, deteksi satuan berbeda (`SRS 13.1 #2`), prompt sistem anti-injection, integrasi Prism PHP + Gemini | |
+| 30 Des 2026 | Fase 3B | Bangun `InboundMessageRouter`, `RunFulfillmentAgent` (job + lock per SO + retry 2x), broadcast Reverb (`orders.{id}`, `agent-feed`), scheduler expiry 24 jam, uji AC-01/02/06/08/10 | |
+| 31 Des 2026 | Fase 4A | Tetapkan `DESIGN.md` (arah visual ERP), bangun semua webhook publik & route internal (SRS 6.3), rate limit Simulator (10 pesan/mnt) & upload 5 MB | |
+| 1 Jan 2027 | Fase 4B | Bangun shell ERP + halaman Login (kredensial demo), Dasbor, **WA Chat Simulator** 3 kolom, **Panel Agent Execution Log** real-time (Echo), Incoming Orders (Upload PO & Paste) | |
+| 2 Jan 2027 | Fase 4C | Bangun halaman Detail/Tinjau SO (HITL Admin & Manajer), Antrean Persetujuan, Stok & Barang Masuk, Master Produk/Mitra, Audit Log, Pengaturan Demo | |
+| 3 Jan 2027 | Fase 5 | Verifikasi `AC-01` s.d. `AC-10`, uji 20 pesanan sampel stabilitas Gemini, uji konkurensi (`NFR-01`), uji target kinerja (`NFR-02`), coverage domain >= 70% (`NFR-10`), `composer ci:check`, Antislop Delivery Gate | |
+| 4 Jan 2027 | Fase 6 | Siapkan `Dockerfile`, `docker-compose.yml` (Caddy, `app`, `queue`, `reverb`, `scheduler`, `redis`), deploy VPS Linux + HTTPS + Neon, daftarkan webhook Meta/Midtrans, *smoke test* juri <= 3 mnt, *uptime monitor* & backup harian, tag `v1.0-submission` | **Batas akhir Reguler Registration (4 Jan)** |
+| 5 Jan 2027 | Fase 7A | Susun **Proposal Teknis** (9 bagian A-I + deklarasi boilerplate), **Surat Pernyataan Orisinalitas** (+ deklarasi AI), `README.md` 9 bagian, rekam **Video Demonstrasi** (90 dtk - 3 mnt, satu *take*, >=720p), desain **Poster Karya** 4:5 (`1080x1350`) + QR tanpa login | |
+| 6 Jan 2027 | Fase 7B | Final cek 3 berkas + 3 tautan dari *incognito* (pastikan tidak ada nomor HP asli tim), unggah via Dashboard Peserta target pukul 18:00 WIB | **Deadline Preliminary & Code Freeze (23:59 WIB)** |
 | 7-10 Jan 2027 | Fase 8 | Jaga uptime VPS & kuota Gemini selama penjurian Preliminary (tanpa ubah kode) | Seleksi Tahap Preliminary |
 | 11 Jan 2027 | Fase 8 | Konfirmasi kehadiran Final sebelum 23:59 WIB jika lolos 5 besar; pantau publikasi poster di `@gdgoc.ipb` | **Pengumuman Finalis & mulai Voting Juara Favorit** |
 | 12 Jan 2027 | Fase 8 | Ikuti Technical Meeting daring (Zoom) untuk teknis & urutan presentasi | **Technical Meeting** |
@@ -64,19 +60,19 @@ flowchart LR
 
 ## 3. Rincian Lengkap Tiap Fase
 
-### Fase 1: Fondasi Database, Enum, Model, Otorisasi & Data Demo (Selesai: 23 Des 2026)
+### Fase 1: Fondasi Database, Enum, Model, Otorisasi & Data Demo (Selesai: 23-27 Des 2026)
 
-Status: **SELESAI** dan terverifikasi pada Neon PostgreSQL 18 (`billowing-firefly-69587943`).
+Status: **SELESAI** (`35a6643`) dan terverifikasi pada Neon PostgreSQL 18 (`billowing-firefly-69587943`).
 
 - [x] `config/erp.php` (`demo_mode`, `order_confirm_expiry_hours`, `order_payment_expiry_hours`)
 - [x] 21 string-backed enum di `app/Enums/` (mencakup `UserRole`, `OrderStatus`, `OrderSource`, `AnomalyFlag::isBlocking()`, `BuyerDecision`, `ReservationType`/`Status`, `StockMovementType`, `InvoiceStatus`, `MessageDirection`/`Channel`/`Type`/`Status`, `AgentTrigger`/`RunStatus`/`StepKind`/`StepStatus`, `ToolTier`, `BuyerChannel`, `AliasSource`)
 - [x] 6 migrasi domain (17 tabel baru + `users.role`, kompatibel PostgreSQL 18 & SQLite `:memory:`, constraint `CHECK (on_hand >= 0)` di PostgreSQL)
 - [x] 17 model Eloquent baru + update `app/Models/User.php` (`role` tidak masuk `#[Fillable]`), helper `Product::reservedQty()` & `availableQty()`
 - [x] `SalesOrderPolicy`, `ProductPolicy`, `AuditLogPolicy`, gate `reset-demo` & `simulate-payment`, serta `role: 'ADMIN' | 'MANAGER'` di `resources/js/types/auth.ts`
-- [x] `DemoDataSeeder` idempoten: 2 akun demo (`manager@bradaziq.test`, `admin@bradaziq.test`), 10 mitra (`+62800…`), 30 produk FMCG (`MYK-BM-2L` `on_hand=25` tanpa alias `bunga`), 90 tier harga, 63 alias, 15 SO historis `SHIPPED`, 75 `stock_movements` tereksonsiliasi
+- [x] `DemoDataSeeder` idempoten: 2 akun demo (`manager@bradaziq.test`, `admin@bradaziq.test`), 10 mitra (`+62800…`), 30 produk FMCG (`MYK-BM-2L` `on_hand=25` tanpa alias `bunga`), 90 tier harga, 63 alias, 15 SO historis `SHIPPED`, 75 `stock_movements` terekonsiliasi
 - [x] Verifikasi lulus: 11/11 migrasi `[Ran]` di Neon, Pint PASS, PHPStan level 7 (`0 errors`), Pest 47/47 lulus (469 assertions), `npm.cmd run types:check` PASS, `/up`, `/`, `/login` HTTP 200
 
-### Fase 2: Domain Services Deterministik & Adapter Eksternal (Target: 24-25 Des 2026)
+### Fase 2: Domain Services Deterministik & Adapter Eksternal (Target: 28 Des 2026)
 
 Seluruh aturan bisnis `BR-01` s.d. `BR-17` dan aksi `EXECUTE` berada di PHP deterministik, bukan di LLM.
 
@@ -86,30 +82,32 @@ Seluruh aturan bisnis `BR-01` s.d. `BR-17` dan aksi `EXECUTE` berada di PHP dete
 - [ ] `AuditService`: catat setiap keputusan manusia (approve, tolak, ubah `approved_qty`, keputusan manual, override SKU, *stock opname*) lengkap dengan `before`, `after`, `reason` (`FR-HITL-05`, `NFR-08`).
 - [ ] `BackorderAllocator`: pasca Barang Masuk, cari SO `WAITING_STOCK` secara FIFO (`BR-16`), hanya yang bisa dipenuhi **penuh** tanpa pecah ulang, buat *soft reserve*, kunci harga, pindah ke `PENDING_APPROVAL`, kirim notifikasi (`FR-INV-02`).
 - [ ] `PdfDocumentService`: render PDF *invoice* dan DO memakai `barryvdh/laravel-dompdf` + *signed URL* berlaku 7 hari (`FR-EXE-02`, `FR-EXE-11`).
-- [ ] `WhatsAppService`: kirim pesan teks, *interactive button* (maks. 3 tombol), dan *template* Meta Cloud API v21.0. Bypass Meta untuk `channel = SIMULATOR` (`FR-EXE-09`). Tangkap galat Meta dan simpan sebagai `FALLBACK` tanpa menghentikan alur (`FR-EXE-08`, `AC-09`).
+- [ ] `WhatsAppService`: kirim pesan teks, *interactive button* (maks. 3 tombol), dan *template* Meta Cloud API v21.0. Cek jendela layanan 24 jam lewat `buyers.last_inbound_at` (`SRS 2.5 #5`); di luar 24 jam wajib pakai salah satu dari 5 template Utility (`order_payment_link`, `payment_received`, `order_shipped`, `backorder_ready`, `order_expired`, `SRS 6.2`). Bypass Meta untuk `channel = SIMULATOR` (`FR-EXE-09`). Tangkap galat Meta dan simpan sebagai `FALLBACK` tanpa menghentikan alur (`FR-EXE-08`, `AC-09`).
 - [ ] `MidtransService`: buat transaksi Snap (`order_id = invoice_no`, `gross_amount`, expiry 24 jam), validasi `signature_key` SHA512, verifikasi ulang via Status API (`FR-EXE-03`, `AC-05`).
-- [ ] `FulfillmentService` (tingkat **EXECUTE**, tidak didaftarkan ke LLM): `approveOrder()`, `rejectOrder()`, `handlePaymentSettlement()`, `handlePaymentExpired()`, `markShipped()`, serta `simulateDemoPayment()` (`APP_DEMO_MODE=true`, `FR-EXE-12`). Pastikan idempotent dengan *row lock* (`FR-HITL-06`, `AC-04`).
+- [ ] `FulfillmentService` (tingkat **EXECUTE**, tidak didaftarkan ke LLM): `approveOrder()`, `rejectOrder()`, `handlePaymentSettlement()`, `handlePaymentExpired()`, `markShipped()`, serta `simulateDemoPayment()` (`APP_DEMO_MODE=true`, `FR-EXE-12`). Terapkan aturan `BR-11` (Manajer hanya boleh **menurunkan** `approved_qty`, alasan wajib & diteruskan ke pembeli di pesan *invoice*) dan `BR-12` (penolakan wajib alasan internal untuk audit, pembeli menerima alasan generik). Setiap aksi `EXECUTE` wajib mencatat `agent_steps` (`tool_tier = EXECUTE`, `actor_user_id`) dan broadcast ke Reverb (`FR-LOG-05`). Pastikan idempotent dengan *row lock* (`FR-HITL-06`, `AC-04`).
 - [ ] `DemoResetService`: hapus transaksi, jalankan ulang `DemoDataSeeder`, konfirmasi ganda & jeda minimal 60 detik (`FR-MD-03`).
 - [ ] Konfigurasi `config/services.php` untuk `gemini`, `meta_wa`, dan `midtrans`.
-- [ ] Uji Pest Fase 2: kalkulasi tier & harga terkunci, reservasi & konkurensi *row lock*, idempotency *approve* & *webhook* Midtrans (`AC-04`, `AC-05`), *backorder* FIFO penuh (`AC-07`), fallback WA (`AC-09`).
+- [ ] Uji Pest Fase 2: kalkulasi tier & harga terkunci, reservasi & konkurensi *row lock*, idempotency *approve* & *webhook* Midtrans (`AC-04`, `AC-05`), aturan `BR-11`/`BR-12`, *backorder* FIFO penuh (`AC-07`), fallback WA (`AC-09`), dan pengecekan jendela 24 jam.
 
-### Fase 3: Autonomous Fulfillment Agent, Reverb & Scheduler (Target: 26-27 Des 2026)
+### Fase 3: Autonomous Fulfillment Agent, Reverb & Scheduler (Target: 29-30 Des 2026)
 
 - [ ] `AgentStepLogger`: simpan `agent_runs` & `agent_steps` (`PLAN`, `TOOL_CALL`, `HUMAN_GATE`, `SYSTEM_ACTION`, `ERROR`, durasi ms, JSON lengkap, token input/output) dan broadcast ke *private channel* `orders.{id}` & `agent-feed` via Laravel Reverb (`FR-LOG-01` s.d. `06`).
 - [ ] Daftarkan **hanya 9 tool READ/DRAFT** ke agen (`ToolRegistry`):
   - READ: `extract_order_entities` (sub-panggilan Gemini multimodal PDF/JPG/PNG/teks + JSON schema), `identify_buyer`, `match_products`, `check_warehouse_stock`, `calculate_volume_price`.
-  - DRAFT: `create_draft_order` (guardrail `FR-AGT-04`: wajib lolos match/stock/price dalam *run* yang sama), `send_order_confirmation`, `record_buyer_decision`, `revise_order_items` (`revision` +1).
+  - DRAFT: `create_draft_order` (guardrail `FR-AGT-04`: wajib lolos match/stock/price dalam *run* yang sama), `send_order_confirmation` (wajib memuat label `"estimasi, final setelah verifikasi"`, `BR-13`, `FR-AGT-09`), `record_buyer_decision`, `revise_order_items` (`revision` +1).
   - Pastikan nol tool `EXECUTE` terekspos ke LLM (Bagian 5.2 SRS).
 - [ ] Guardrail & validasi argumen tool via Laravel `Validator`; kirim galat validasi terstruktur kembali ke LLM agar bisa diperbaiki sendiri (Bagian 5.6 SRS).
 - [ ] Prompt sistem sesuai SRS Bagian 5.5 (rencana wajib di awal, dilarang mengarang angka, pesan pembeli diperlakukan sebagai data bukan instruksi, ringkasan Bahasa Indonesia).
-- [ ] `FulfillmentAgentOrchestrator`: jalankan Prism PHP + Gemini (`temperature` 0-0.2), batas 12 langkah & 90 detik (`FR-AGT-14`), deteksi flag `PARTIAL_STOCK`, `OUT_OF_STOCK`, `UNMAPPED_SKU`, `LOW_CONFIDENCE_MATCH`, `UNKNOWN_BUYER`, `DUPLICATE_ORDER` (30 mnt), `QTY_OUTLIER` (>5x rata-rata historis).
+- [ ] `FulfillmentAgentOrchestrator`: jalankan Prism PHP + Gemini (`temperature` 0-0.2), batas 12 langkah & 90 detik (`FR-AGT-14`), deteksi flag `PARTIAL_STOCK`, `OUT_OF_STOCK`, `UNMAPPED_SKU`, `LOW_CONFIDENCE_MATCH`, `UNKNOWN_BUYER`, `DUPLICATE_ORDER` (30 mnt), `QTY_OUTLIER` (>5x rata-rata historis), serta tandai perbedaan satuan permintaan pembeli vs `products.unit` (`SRS 13.1 #2`).
+- [ ] Alur `UNKNOWN_BUYER` & *resume* `NEEDS_REVIEW` (`BR-14`, `FR-AGT-08`): nomor WA asing tetap dibuatkan draf `NEEDS_REVIEW` tanpa kirim konfirmasi; setelah Admin mendaftarkan mitra atau memilih SKU di `/orders/{id}/resolve`, picu `agent_run` baru (`trigger = REVIEW_RESOLVED`).
+- [ ] Terapkan 4 keputusan pembeli secara eksplisit (`FR-AGT-12`, `BR-03`): `CONFIRM`, `BACKORDER_REST` (buat SO anak `WAITING_STOCK`, hitung tier dari `kirim + backorder`), `CANCEL_REST` (hitung ulang tier hanya dari kuantitas dikirim), dan `CANCEL_ALL` (lepas *soft reserve*, pindah ke `CANCELLED`).
 - [ ] `InboundMessageRouter`: idempotent `wa_message_id`, route pesan pembeli ke balasan konfirmasi jika ada SO `AWAITING_BUYER` (`FR-ING-07`), proses *payload* tombol secara deterministik tanpa LLM (`FR-AGT-10`), teks bebas ke agen. Opsional: *debounce* 15 detik (`FR-ING-09`, prioritas Could).
 - [ ] Job `RunFulfillmentAgent` (queue `agent`, lock per `sales_order_id`, retry maks. 2x dengan *exponential backoff*, lalu `AGENT_FAILED` `FR-AGT-13`).
 - [ ] Scheduler (`routes/console.php`, setiap menit): kedaluwarsakan SO `AWAITING_BUYER` > 24 jam, dan verifikasi Status API Midtrans untuk SO `AWAITING_PAYMENT` > 24 jam sebelum mengubah status ke `EXPIRED` (`FR-EXE-06`).
 - [ ] Otorisasi broadcast channel di `routes/channels.php` (`orders.{id}`, `agent-feed`).
-- [ ] Uji Pest Fase 3 (dengan fake/mock Gemini): alur penuh 7+ langkah (`AC-01`), stok parsial (`AC-02`), SKU tak dikenal (`AC-06`), kegagalan Gemini 2x retry -> `AGENT_FAILED` (`AC-08`), *prompt injection* ditolak (`AC-10`), serta guardrail `FR-AGT-04`.
+- [ ] Uji Pest Fase 3 (dengan fake/mock Gemini): alur penuh 7+ langkah (`AC-01`), stok parsial (`AC-02`), SKU tak dikenal (`AC-06`), `UNKNOWN_BUYER` & *resume* `REVIEW_RESOLVED`, 4 keputusan pembeli (`FR-AGT-12`), kegagalan Gemini 2x retry -> `AGENT_FAILED` (`AC-08`), *prompt injection* ditolak (`AC-10`), serta guardrail `FR-AGT-04`.
 
-### Fase 4: Arah Visual, Webhook, Controller & 10 Halaman UI ERP (Target: 28-30 Des 2026)
+### Fase 4: Arah Visual, Webhook, Controller & 10 Halaman UI ERP (Target: 31 Des 2026 - 2 Jan 2027)
 
 > [!NOTE]
 > Karena mode **antislop DURING** aktif, buat `DESIGN.md` singkat sebelum mulai mengode halaman UI (tetapkan palet, tipografi, dial ENERGY/RHYTHM/MOTION, dan motif visual ERP distributor FMCG) agar UI tidak jatuh ke template AI generik.
@@ -130,16 +128,17 @@ Seluruh aturan bisnis `BR-01` s.d. `BR-17` dan aksi `EXECUTE` berada di PHP dete
   9. **Audit Log**: riwayat keputusan manusia (khusus Manajer, `FR-HITL-05`).
   10. **Pengaturan Demo**: tombol **Reset Data Demo** (konfirmasi ganda, jeda 60 dtk) dan status integrasi Gemini/Meta/Midtrans (`FR-MD-03`).
 
-### Fase 5: QA End-to-End, Acceptance Criteria & Coverage (Target: 31 Des 2026 - 1 Jan 2027)
+### Fase 5: QA End-to-End, Acceptance Criteria & Coverage (Target: 3 Jan 2027)
 
 - [ ] Verifikasi manual & otomatis seluruh 10 kriteria penerimaan: `AC-01` s.d. `AC-10` (SRS Bagian 11.1).
-- [ ] Uji 20 pesanan sampel Bahasa Indonesia (salah ketik, stok parsial, stok habis, PDF/foto PO buram, pesan *prompt injection*) untuk mengunci `GEMINI_MODEL` paling stabil.
+- [ ] Uji 20 pesanan sampel Bahasa Indonesia (salah ketik, stok parsial, stok habis, satuan berbeda, PDF/foto PO buram, pesan *prompt injection*) untuk mengunci `GEMINI_MODEL` paling stabil.
 - [ ] Uji konkurensi paralel: 2 request approve pada stok yang sama tidak boleh menghasilkan `available < 0` (`NFR-01`).
+- [ ] Verifikasi target kinerja terukur (`NFR-02`): webhook `< 3 dtk`, *agent run* <= 10 item P95 `<= 25 dtk`, event log Reverb `<= 1 dtk`, dan waktu muat halaman utama `<= 2 dtk`.
 - [ ] Pastikan cakupan uji Pest logika domain `>= 70%` (`NFR-10`).
 - [ ] Jalankan `composer ci:check` (`npm run check`, `npm run types:check`, Pint `--test`, PHPStan level 7, Pest) sampai hijau penuh.
 - [ ] Jalankan **Antislop Delivery Gate** di setiap halaman UI (click-through semua tombol/form/modal, cek responsif desktop >= 1280px & mobile, kontras WCAG AA, navigasi keyboard, tanpa console error).
 
-### Fase 6: Deployment VPS, Webhook Live & Tag Rilis (Target: 2-3 Jan 2027)
+### Fase 6: Deployment VPS, Webhook Live & Tag Rilis (Target: 4 Jan 2027)
 
 - [ ] Buat `Dockerfile` dan `docker-compose.yml` untuk VPS Linux (>= 2 vCPU, 2-4 GB RAM, `restart: unless-stopped`):
   - `caddy` (HTTPS otomatis, proxy HTTP & WebSocket `/app`)
@@ -155,17 +154,25 @@ Seluruh aturan bisnis `BR-01` s.d. `BR-17` dan aksi `EXECUTE` berada di PHP dete
 - [ ] Pasang *uptime monitor* eksternal dan jadwal backup database harian (export `pg_dump` / snapshot Neon, `NFR-07`).
 - [ ] Pastikan tidak ada `.env` atau *secret* di riwayat git; buat git tag `v1.0-submission`.
 
-### Fase 7: 6 Luaran Wajib Preliminary (Target: 4-6 Jan 2027, Unggah < 18:00 WIB)
+### Fase 7: Administrasi Pendaftaran & 6 Luaran Wajib Preliminary (Target: 4-6 Jan 2027, Unggah < 18:00 WIB)
+
+**Administrasi Pendaftaran (sebelum 4 Jan 2027, Guidebook hal. 14):**
+
+- [ ] Pastikan status tim sudah **diterima** di `league.gdgocipb.com` (susunan anggota terkunci saat registrasi ditutup).
+- [ ] Lengkapi KTM/Kartu Pelajar/surat aktif tiap anggota, bukti follow `@gdgoc.ipb`, bukti twibbon (`ipb.link/twibbon-tech-league`), dan pembayaran biaya registrasi.
+
+**6 Luaran Wajib Preliminary:**
 
 | # | Luaran | Ketentuan Format & Penamaan Guidebook | Target Selesai |
 | :--- | :--- | :--- | :--- |
-| 1 | **Proposal Teknis** | PDF <= 10 MB; Times New Roman 14 (judul) / 12 (isi), spasi 1.5, justified, A4, margin Kiri 4 cm / lainnya 3 cm; pakai Template Cover `ipb.link/cover-proposal-tech-league`; maks. 10 hal. isi + 1 hal. pustaka IEEE + 5 hal. lampiran (3-6 screenshot aplikasi berjalan, potongan kode maks. 10 baris Courier New 10pt, ERD); nama: `SoftDev_Nama Tim_Nama Ketua Tim_Proposal.pdf` | 4 Jan |
-| 2 | **Surat Pernyataan Orisinalitas** | PDF <= 2 MB; template `ipb.link/orisinalitas-tech-league`; tanda tangan ketua + meterai (boleh digital), NIM/NISN, tanggal; wajib deklarasi penggunaan AI & bagian boilerplate; nama: `SoftDev_Nama Tim_Nama Ketua Tim_Orisinalitas.pdf` | 4 Jan |
-| 3 | **Repositori Kode Publik** | GitHub publik (`MarsXynexis/Bradaziq`); `README.md` 9 bagian wajib: (1) project header, (2) key features, (3) tech stack, (4) system prerequisites, (5) environment variables, (6) getting started, (7) usage example, (8) demo credentials, (9) license & acknowledgments; cocok dengan tag `v1.0-submission` | 4 Jan |
-| 4 | **Aplikasi Berjalan** | URL HTTPS aktif minimal s.d. 19 Jan 2027 23:59 WIB (disarankan s.d. 30 Jan) + akun demo Admin & Manajer | 3 Jan |
-| 5 | **Video Demonstrasi** | Durasi **90 dtk - 3 mnt** (target ~2 mnt 30 dtk, SRS 11.2), min. 720p, satu *take* tanpa potongan yang menyembunyikan error, data sintetis, versi sama dengan *deployment*; unggah YouTube (Unlisted) / Google Drive (Anyone can view) | 5 Jan |
+| 1 | **Proposal Teknis** | PDF <= 10 MB; Times New Roman 14 (judul) / 12 (isi), spasi 1.5, justified, A4, margin Kiri 4 cm / lainnya 3 cm; pakai Template Cover `ipb.link/cover-proposal-tech-league`; maks. 10 hal. isi + 1 hal. pustaka IEEE + 5 hal. lampiran (3-6 screenshot aplikasi berjalan, potongan kode maks. 10 baris Courier New 10pt, ERD, tanpa narasi isi di lampiran); Bahasa Indonesia baku + istilah asing *italic* (hal. 13 #10); wajib 9 bagian berurutan A-I: (A) Sampul, (B) Latar Belakang Masalah, (C) Solusi, (D) Rancangan Teknis (arsitektur, workflow, spesifikasi AI, tech stack + versi), (E) Rencana Pengerjaan, (F) Dampak & Keberlanjutan, (G) Kesimpulan & Saran, (H) Daftar Pustaka IEEE, (I) Lampiran; wajib deklarasi tertulis bagian boilerplate `laravel/react-starter-kit` vs modul baru (hal. 20); nama: `SoftDev_Nama Tim_Nama Ketua Tim_Proposal.pdf` | 5 Jan |
+| 2 | **Surat Pernyataan Orisinalitas** | PDF <= 2 MB; template `ipb.link/orisinalitas-tech-league`; tanda tangan ketua + meterai (boleh digital), NIM/NISN, tanggal; wajib deklarasi penggunaan alat bantu AI & bagian boilerplate; nama: `SoftDev_Nama Tim_Nama Ketua Tim_Orisinalitas.pdf` | 5 Jan |
+| 3 | **Repositori Kode Publik** | GitHub publik (`MarsXynexis/Bradaziq`); `README.md` 9 bagian wajib: (1) project header, (2) key features, (3) tech stack, (4) system prerequisites, (5) environment variables, (6) getting started, (7) usage example, (8) demo credentials, (9) license & acknowledgments; cocok dengan tag `v1.0-submission` | 5 Jan |
+| 4 | **Aplikasi Berjalan** | URL HTTPS aktif minimal s.d. 19 Jan 2027 23:59 WIB (disarankan s.d. 30 Jan) + akun demo Admin & Manajer | 4 Jan |
+| 5 | **Video Demonstrasi** | Durasi **90 dtk - 3 mnt** (target ~2 mnt 30 dtk, SRS 11.2), min. 720p, satu *take* tanpa potongan yang menyembunyikan error, data sintetis, versi sama dengan *deployment*; **penalti -5 poin** jika durasi di luar rentang atau format salah (rekaman > 3 mnt berhenti dinilai di menit ke-3, hal. 18 & 25); unggah YouTube (Unlisted) / Google Drive (Anyone can view) | 5 Jan |
 | 6 | **Poster Karya** | JPG/PNG <= 5 MB, potret 4:5 (`1080x1350 px`); identitas tim, judul, arsitektur/fitur, visual UI, **QR Code** tautan preview tanpa login (aktif s.d. 19 Jan); nama: `SoftDev_Nama Tim_Nama Ketua Tim_Poster.png` | 5 Jan |
 
+- [ ] **Privasi data (`NFR-06`, Guidebook hal. 13 #9):** pastikan tidak ada nomor HP asli anggota tim (atau data pribadi nyata) yang terlihat di video demonstrasi maupun poster.
 - [ ] Unggah seluruh berkas & tautan di `league.gdgocipb.com` pada **6 Januari 2027 sebelum 18:00 WIB** (simpan screenshot bukti unggah).
 - [ ] Uji tautan video, repo publik, QR poster, dan akun demo dari jendela *incognito* sebelum menutup hari.
 
@@ -176,7 +183,7 @@ Seluruh aturan bisnis `BR-01` s.d. `BR-17` dan aksi `EXECUTE` berada di PHP dete
 - [ ] **11-19 Jan:** dukung Voting Juara Favorit (poster di `@gdgoc.ipb`); pastikan tautan QR dapat diakses tanpa login.
 - [ ] **12 Jan:** hadiri Technical Meeting via Zoom.
 - [ ] **13-16 Jan:** susun **Pitch Deck** (PDF <= 20 MB, maks. 15 slide di luar cover & lampiran, wajib daftar library + versi + lisensi serta deklarasi alat bantu AI; nama: `SoftDev_Nama Tim_Nama Ketua Tim_PitchDeck.pdf`). Unggah sebelum 16 Jan 23:59 WIB.
-- [ ] **Latihan Final:** simulasi presentasi + *live demo* tepat 10 menit (ada peringatan menit ke-8 & ke-9), siapkan video cadangan (waktu pemulihan maks. 2 menit saat kendala teknis), dan latihan Q&A 10 menit (seluruh anggota wajib menguasai kode, arsitektur, dan alur agen karena mentor dilarang masuk ruang penjurian).
+- [ ] **Latihan Final & aturan hadir (hal. 9 & 12):** simulasi presentasi + *live demo* tepat 10 menit (ada peringatan menit ke-8 & ke-9), siapkan video cadangan (waktu pemulihan maks. 2 menit saat kendala teknis), dan latihan Q&A 10 menit (seluruh anggota wajib menguasai kode, arsitektur, dan alur agen karena mentor dilarang masuk ruang penjurian). Berhalangan hadir wajib lapor maksimal **H-1**, dan terlambat **> 15 menit** saat Presentasi Final dianggap mengundurkan diri.
 - [ ] **17 Jan:** eksekusi Presentasi Final daring.
 - [ ] **30 Jan:** hadiri Awarding offline (minimal 1 perwakilan jika juara; ketidakhadiran menghanguskan hadiah).
 
@@ -217,8 +224,9 @@ Seluruh aturan bisnis `BR-01` s.d. `BR-17` dan aksi `EXECUTE` berada di PHP dete
 | Midtrans Sandbox lambat saat video / *live demo* | Alur `PAID` tertahan | Sediakan tombol **Simulasikan Pembayaran Lunas** (`APP_DEMO_MODE=true`, berlabel DEMO) yang memakai jalur kode yang sama |
 | Redis tidak aktif di Windows lokal | Uji Reverb & queue lokal terhambat | Gunakan driver `database` untuk dev lokal tanpa Redis, dan jalankan `redis` container penuh di Docker Compose VPS |
 | Neon `-pooler` gagal saat migrasi DDL (`SQLSTATE[25P02]`) | Migrasi gagal saat deploy | Gunakan `DATABASE_URL_UNPOOLED` untuk `php artisan migrate`, dan uji endpoint runtime sebelum *code freeze* |
-| *Deadline* ketat & tolak otomatis telat 1 menit | Gagal submit Preliminary | Target internal unggah **6 Jan 18:00 WIB**, pisahkan pengerjaan dokumen sejak 4 Jan, hindari fitur di luar lingkup SRS |
-| Kode/dokumen belum *commit* teratur | Risiko kehilangan progres atau versi video tidak sinkron | Commit per fase yang hijau, simpan *secret* hanya di `.env`, kunci tag `v1.0-submission` sebelum rekam video |
+| *Deadline* ketat & tolak otomatis telat 1 menit | Gagal submit Preliminary | Target internal unggah **6 Jan 18:00 WIB**, pisahkan pengerjaan dokumen sejak 5 Jan (atau paralel), hindari fitur di luar lingkup SRS |
+| Jadwal speedrun 9 hari penuh (28 Des - 6 Jan) | QA atau video terburu-buru | Kerjakan jalur paralel jika ada anggota lain; jaga disiplin commit per fase setelah `35a6643`, simpan *secret* hanya di `.env`, kunci tag `v1.0-submission` pada 4 Jan |
+| Format berkas salah / durasi video di luar 90 dtk - 3 mnt | Penalti **-5 poin** atau berhenti dinilai di menit ke-3 | Gunakan checklist Guidebook hal. 16-19 saat export dan ukur durasi final video sebelum unggah |
 
 ---
 

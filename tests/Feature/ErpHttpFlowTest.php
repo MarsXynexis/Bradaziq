@@ -1,0 +1,246 @@
+<?php
+
+use App\Enums\OrderSource;
+use App\Enums\OrderStatus;
+use App\Jobs\RunFulfillmentAgent;
+use App\Models\AuditLog;
+use App\Models\Buyer;
+use App\Models\Invoice;
+use App\Models\Product;
+use App\Models\SalesOrder;
+use App\Models\SalesOrderItem;
+use App\Models\User;
+use App\Services\InventoryService;
+use Database\Seeders\DemoDataSeeder;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+
+beforeEach(function () {
+    $this->seed(DemoDataSeeder::class);
+    Storage::fake('local');
+    config()->set('erp.demo_mode', true);
+    config()->set('services.meta_wa.verify_token', 'verify-secret-123');
+    config()->set('services.meta_wa.app_secret', 'meta-hmac-secret');
+    config()->set('services.midtrans.server_key', 'SB-Mid-server-testkey');
+});
+
+test('meta whatsapp webhook verifies token, rejects bad HMAC signature with 401, and accepts valid message', function () {
+    Bus::fake([RunFulfillmentAgent::class]);
+
+    $this->get('/webhooks/whatsapp?hub_mode=subscribe&hub_verify_token=verify-secret-123&hub_challenge=challenge-ok')
+        ->assertOk()
+        ->assertSee('challenge-ok');
+
+    $this->get('/webhooks/whatsapp?hub_mode=subscribe&hub_verify_token=wrong&hub_challenge=no')
+        ->assertForbidden();
+
+    $buyer = Buyer::query()->firstOrFail();
+    $payload = json_encode([
+        'entry' => [[
+            'changes' => [[
+                'value' => [
+                    'messages' => [[
+                        'id' => 'wamid.test.001',
+                        'from' => ltrim($buyer->phone, '+'),
+                        'type' => 'text',
+                        'text' => ['body' => 'Pesan 10 dus indomie goreng'],
+                    ]],
+                ],
+            ]],
+        ]],
+    ]);
+
+    $this->call(
+        'POST',
+        '/webhooks/whatsapp',
+        [],
+        [],
+        [],
+        ['CONTENT_TYPE' => 'application/json', 'HTTP_X_HUB_SIGNATURE_256' => 'sha256=bad'],
+        (string) $payload,
+    )->assertStatus(401);
+
+    $validSig = 'sha256='.hash_hmac('sha256', (string) $payload, 'meta-hmac-secret');
+    $this->call(
+        'POST',
+        '/webhooks/whatsapp',
+        [],
+        [],
+        [],
+        ['CONTENT_TYPE' => 'application/json', 'HTTP_X_HUB_SIGNATURE_256' => $validSig],
+        (string) $payload,
+    )->assertOk()->assertJson(['ok' => true]);
+
+    Bus::assertDispatched(RunFulfillmentAgent::class, 1);
+});
+
+test('midtrans webhook rejects invalid signature with 401 and settles valid order', function () {
+    $buyer = Buyer::query()->firstOrFail();
+    $indomie = Product::query()->where('sku', 'IND-GRG-40')->firstOrFail();
+
+    $order = SalesOrder::create([
+        'order_code' => 'SO-WH-0001',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::SIMULATOR,
+        'status' => OrderStatus::AWAITING_PAYMENT,
+        'revision' => 1,
+        'total_amount' => 1160000,
+    ]);
+    SalesOrderItem::create([
+        'sales_order_id' => $order->id,
+        'product_id' => $indomie->id,
+        'raw_name' => $indomie->name,
+        'requested_qty' => 10,
+        'fulfillable_qty' => 10,
+        'approved_qty' => 10,
+        'backorder_qty' => 0,
+        'unit_price' => 116000,
+        'subtotal' => 1160000,
+    ]);
+    app(InventoryService::class)->createSoftReservations($order->fresh());
+    app(InventoryService::class)->promoteSoftToHardReservations($order->fresh());
+
+    $invoice = Invoice::create([
+        'sales_order_id' => $order->id,
+        'invoice_no' => 'INV-WH-0001',
+        'amount' => 1160000,
+        'status' => 'UNPAID',
+        'expires_at' => now()->addHours(24),
+    ]);
+
+    $this->postJson('/webhooks/midtrans', [
+        'order_id' => $invoice->invoice_no,
+        'status_code' => '200',
+        'gross_amount' => '1160000.00',
+        'signature_key' => 'invalid-signature',
+    ])->assertStatus(401);
+
+    $validSig = hash('sha512', $invoice->invoice_no.'200'.'1160000.00'.'SB-Mid-server-testkey');
+    Http::fake([
+        'api.sandbox.midtrans.com/v2/INV-WH-0001/status' => Http::response([
+            'transaction_id' => 'MID-WH-TX-01',
+            'order_id' => $invoice->invoice_no,
+            'payment_type' => 'bank_transfer',
+            'gross_amount' => '1160000.00',
+            'transaction_status' => 'settlement',
+        ]),
+    ]);
+
+    $this->postJson('/webhooks/midtrans', [
+        'order_id' => $invoice->invoice_no,
+        'status_code' => '200',
+        'gross_amount' => '1160000.00',
+        'signature_key' => $validSig,
+        'transaction_id' => 'MID-WH-TX-01',
+        'transaction_status' => 'settlement',
+    ])->assertOk()->assertJson(['ok' => true]);
+
+    expect($order->fresh()->status)->toBe(OrderStatus::PAID);
+});
+
+test('all authenticated ERP pages render and RBAC blocks Admin from Manager-only actions (AC-03)', function () {
+    $admin = User::query()->where('email', 'admin@bradaziq.test')->firstOrFail();
+    $manager = User::query()->where('email', 'manager@bradaziq.test')->firstOrFail();
+    $buyer = Buyer::query()->firstOrFail();
+    $indomie = Product::query()->where('sku', 'IND-GRG-40')->firstOrFail();
+
+    $order = SalesOrder::create([
+        'order_code' => 'SO-RBAC-0001',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::SIMULATOR,
+        'status' => OrderStatus::PENDING_APPROVAL,
+        'revision' => 1,
+        'total_amount' => 1160000,
+    ]);
+    SalesOrderItem::create([
+        'sales_order_id' => $order->id,
+        'product_id' => $indomie->id,
+        'raw_name' => $indomie->name,
+        'requested_qty' => 10,
+        'fulfillable_qty' => 10,
+        'backorder_qty' => 0,
+        'unit_price' => 116000,
+        'subtotal' => 1160000,
+    ]);
+    app(InventoryService::class)->createSoftReservations($order->fresh());
+
+    $this->actingAs($admin);
+    foreach (['/dashboard', '/orders', '/approvals', "/orders/{$order->id}", '/simulator', '/inventory', '/products', '/buyers', "/buyers/{$buyer->id}"] as $url) {
+        $this->get($url)->assertOk();
+    }
+
+    $this->get('/audit-logs')->assertForbidden();
+    $this->get('/demo-settings')->assertForbidden();
+    $this->post('/demo/reset')->assertForbidden();
+    $this->post("/orders/{$order->id}/approve")->assertForbidden();
+    $this->post("/orders/{$order->id}/reject", ['reason' => 'No'])->assertForbidden();
+    $this->post("/inventory/products/{$indomie->id}/adjust", ['delta_qty' => 5, 'reason' => 'No'])->assertForbidden();
+
+    $this->actingAs($manager);
+    $this->get('/audit-logs')->assertOk();
+    $this->get('/demo-settings')->assertOk();
+    $this->post("/orders/{$order->id}/approve")->assertRedirect();
+    expect($order->fresh()->status)->toBe(OrderStatus::AWAITING_PAYMENT);
+
+    $this->get('/audit-logs/export')->assertOk()->assertHeader('content-type', 'text/csv; charset=UTF-8');
+    expect(AuditLog::query()->count())->toBeGreaterThan(0);
+});
+
+test('manual PO upload, paste, simulator messages, goods receipt, product CRUD, and buyer CRUD work end-to-end', function () {
+    Bus::fake([RunFulfillmentAgent::class]);
+
+    $admin = User::query()->where('email', 'admin@bradaziq.test')->firstOrFail();
+    $buyer = Buyer::query()->where('store_name', 'Toko Sumber Rejeki')->firstOrFail();
+    $oil = Product::query()->where('sku', 'MYK-BM-2L')->firstOrFail();
+
+    $this->actingAs($admin);
+
+    $this->post('/orders/paste', [
+        'buyer_id' => $buyer->id,
+        'raw_text' => 'Pesan 10 dus indomie goreng',
+    ])->assertRedirect();
+
+    $this->post('/orders/upload', [
+        'buyer_id' => $buyer->id,
+        'file' => UploadedFile::fake()->create('po.pdf', 100, 'application/pdf'),
+    ])->assertRedirect();
+
+    $this->post("/simulator/{$buyer->id}/messages", [
+        'text' => 'Pesan 5 dus indomie',
+    ])->assertRedirect("/simulator?buyer={$buyer->id}");
+
+    Bus::assertDispatched(RunFulfillmentAgent::class, 3);
+
+    $oilBefore = $oil->on_hand;
+    $this->post('/goods-receipts', [
+        'ref_no' => 'GR-TEST-001',
+        'supplier_name' => 'PT Pemasok Uji',
+        'items' => [['product_id' => $oil->id, 'qty' => 20]],
+    ])->assertRedirect();
+    expect($oil->fresh()->on_hand)->toBe($oilBefore + 20);
+
+    $this->post('/products', [
+        'sku' => 'TST-NEW-01',
+        'name' => 'Produk Uji Baru',
+        'unit' => 'dus',
+        'on_hand' => 15,
+        'min_stock' => 5,
+        'is_active' => true,
+        'tiers' => [
+            ['min_qty' => 1, 'unit_price' => 50000],
+            ['min_qty' => 10, 'unit_price' => 45000],
+        ],
+        'aliases' => ['produk uji', 'tst baru'],
+    ])->assertRedirect('/products');
+    expect(Product::query()->where('sku', 'TST-NEW-01')->exists())->toBeTrue();
+
+    $this->post('/buyers', [
+        'store_name' => 'Toko Baru Test',
+        'owner_name' => 'Hendra',
+        'phone' => '081200009999',
+        'channel' => 'SIMULATOR',
+    ])->assertRedirect();
+    expect(Buyer::query()->where('phone', '+6281200009999')->exists())->toBeTrue();
+});

@@ -35,4 +35,25 @@ return [
         ],
     ],
 
+    'gemini' => [
+        'api_key' => env('GEMINI_API_KEY', ''),
+        'model' => env('GEMINI_MODEL', 'gemini-3.5-flash-lite'),
+    ],
+
+    'meta_wa' => [
+        'api_version' => env('META_WA_API_VERSION', 'v21.0'),
+        'token' => env('META_WA_TOKEN', ''),
+        'phone_number_id' => env('META_WA_PHONE_NUMBER_ID', ''),
+        'verify_token' => env('META_WA_VERIFY_TOKEN', ''),
+        'app_secret' => env('META_WA_APP_SECRET', ''),
+    ],
+
+    'midtrans' => [
+        'server_key' => env('MIDTRANS_SERVER_KEY', ''),
+        'client_key' => env('MIDTRANS_CLIENT_KEY', ''),
+        'is_production' => (bool) env('MIDTRANS_IS_PRODUCTION', false),
+        'is_sanitized' => (bool) env('MIDTRANS_IS_SANITIZED', true),
+        'is_3ds' => (bool) env('MIDTRANS_IS_3DS', true),
+    ],
+
 ];

@@ -1,0 +1,104 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Enums\MessageChannel;
+use App\Exceptions\InvalidSignatureException;
+use App\Services\FulfillmentService;
+use App\Services\InboundMessageRouter;
+use App\Services\WhatsAppService;
+use DomainException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+
+class WebhookController extends Controller
+{
+    public function verifyWhatsApp(Request $request): Response
+    {
+        $mode = (string) $request->query('hub_mode', '');
+        $token = (string) $request->query('hub_verify_token', '');
+        $challenge = (string) $request->query('hub_challenge', '');
+        $expected = (string) config('services.meta_wa.verify_token', '');
+
+        if ($mode === 'subscribe' && $expected !== '' && hash_equals($expected, $token)) {
+            return response($challenge, 200)->header('Content-Type', 'text/plain');
+        }
+
+        return response('Forbidden', 403);
+    }
+
+    public function handleWhatsApp(
+        Request $request,
+        WhatsAppService $whatsapp,
+        InboundMessageRouter $router,
+    ): JsonResponse {
+        $signature = $request->header('X-Hub-Signature-256');
+        if (! $whatsapp->verifyWebhookSignature($request->getContent(), is_string($signature) ? $signature : null)) {
+            return response()->json(['ok' => false, 'message' => 'Invalid signature'], 401);
+        }
+
+        $payload = $request->json()->all();
+        $entries = is_array($payload['entry'] ?? null) ? $payload['entry'] : [];
+
+        foreach ($entries as $entry) {
+            if (! is_array($entry)) {
+                continue;
+            }
+
+            $changes = is_array($entry['changes'] ?? null) ? $entry['changes'] : [];
+            foreach ($changes as $change) {
+                $messages = is_array($change['value']['messages'] ?? null) ? $change['value']['messages'] : [];
+                foreach ($messages as $message) {
+                    if (! is_array($message)) {
+                        continue;
+                    }
+
+                    $from = isset($message['from']) ? (string) $message['from'] : '';
+                    if ($from === '') {
+                        continue;
+                    }
+
+                    $waMessageId = isset($message['id']) ? (string) $message['id'] : null;
+                    $text = null;
+                    $buttonPayload = null;
+
+                    if (isset($message['interactive']['button_reply']) && is_array($message['interactive']['button_reply'])) {
+                        $buttonPayload = isset($message['interactive']['button_reply']['id'])
+                            ? (string) $message['interactive']['button_reply']['id']
+                            : null;
+                        $text = isset($message['interactive']['button_reply']['title'])
+                            ? (string) $message['interactive']['button_reply']['title']
+                            : null;
+                    } elseif (isset($message['text']['body'])) {
+                        $text = (string) $message['text']['body'];
+                    }
+
+                    $router->handleInbound(
+                        senderPhone: $from,
+                        text: $text,
+                        buttonPayload: $buttonPayload,
+                        channel: MessageChannel::META,
+                        waMessageId: $waMessageId,
+                        rawPayload: $message,
+                    );
+                }
+            }
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function handleMidtrans(Request $request, FulfillmentService $fulfillment): JsonResponse
+    {
+        try {
+            $fulfillment->handleMidtransNotification($request->all());
+        } catch (InvalidSignatureException) {
+            return response()->json(['ok' => false, 'message' => 'Invalid signature'], 401);
+        } catch (DomainException $e) {
+            return response()->json(['ok' => false, 'message' => $e->getMessage()], 404);
+        }
+
+        return response()->json(['ok' => true]);
+    }
+}

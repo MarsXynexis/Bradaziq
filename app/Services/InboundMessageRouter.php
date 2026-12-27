@@ -1,0 +1,185 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\AgentTrigger;
+use App\Enums\BuyerDecision;
+use App\Enums\BuyerDecisionSource;
+use App\Enums\MessageChannel;
+use App\Enums\MessageDirection;
+use App\Enums\MessageStatus;
+use App\Enums\MessageType;
+use App\Enums\OrderSource;
+use App\Enums\OrderStatus;
+use App\Jobs\RunFulfillmentAgent;
+use App\Models\Buyer;
+use App\Models\SalesOrder;
+use App\Models\WaMessage;
+use Illuminate\Support\Carbon;
+
+class InboundMessageRouter
+{
+    public function __construct(private OrderDecisionService $decisions) {}
+
+    /**
+     * @param  array<string, mixed>|null  $rawPayload
+     * @return array{duplicate: bool, message: WaMessage, order: SalesOrder|null, action: string}
+     */
+    public function handleInbound(
+        string $senderPhone,
+        ?string $text,
+        ?string $buttonPayload,
+        MessageChannel $channel,
+        ?string $waMessageId = null,
+        ?array $rawPayload = null,
+        ?string $rawFilePath = null,
+    ): array {
+        $normalizedPhone = OrderDecisionService::normalizePhone($senderPhone);
+
+        if ($waMessageId !== null && $waMessageId !== '') {
+            $existing = WaMessage::query()->with('salesOrder')->where('wa_message_id', $waMessageId)->first();
+            if ($existing instanceof WaMessage) {
+                return [
+                    'duplicate' => true,
+                    'message' => $existing,
+                    'order' => $existing->salesOrder,
+                    'action' => 'IGNORED_DUPLICATE',
+                ];
+            }
+        }
+
+        $buyer = $normalizedPhone !== ''
+            ? Buyer::query()->where('phone', $normalizedPhone)->first()
+            : null;
+
+        if ($buyer instanceof Buyer) {
+            $buyer->last_inbound_at = Carbon::now();
+            $buyer->save();
+        }
+
+        $activeOrder = $buyer instanceof Buyer
+            ? SalesOrder::query()
+                ->where('buyer_id', $buyer->id)
+                ->where('status', OrderStatus::AWAITING_BUYER)
+                ->latest('id')
+                ->first()
+            : null;
+
+        $type = $buttonPayload !== null && $buttonPayload !== ''
+            ? MessageType::INTERACTIVE
+            : ($rawFilePath !== null && $rawFilePath !== '' ? MessageType::DOCUMENT : MessageType::TEXT);
+
+        $decision = $buttonPayload !== null ? BuyerDecision::tryFrom(trim($buttonPayload)) : null;
+
+        if ($activeOrder instanceof SalesOrder && $decision instanceof BuyerDecision) {
+            $message = WaMessage::create([
+                'buyer_id' => $buyer->id,
+                'sales_order_id' => $activeOrder->id,
+                'sender_phone' => $normalizedPhone,
+                'direction' => MessageDirection::IN,
+                'channel' => $channel,
+                'wa_message_id' => $waMessageId,
+                'type' => $type,
+                'body' => $text ?? $decision->value,
+                'payload' => $rawPayload ?? ['button_payload' => $decision->value],
+                'status' => MessageStatus::RECEIVED,
+            ]);
+
+            // Button replies are processed deterministically without calling the LLM (FR-AGT-10).
+            $updated = $this->decisions->applyBuyerDecision(
+                $activeOrder,
+                $decision,
+                BuyerDecisionSource::BUTTON,
+                $text,
+            );
+
+            return [
+                'duplicate' => false,
+                'message' => $message,
+                'order' => $updated,
+                'action' => 'DETERMINISTIC_BUTTON_DECISION',
+            ];
+        }
+
+        if ($activeOrder instanceof SalesOrder) {
+            $message = WaMessage::create([
+                'buyer_id' => $buyer->id,
+                'sales_order_id' => $activeOrder->id,
+                'sender_phone' => $normalizedPhone,
+                'direction' => MessageDirection::IN,
+                'channel' => $channel,
+                'wa_message_id' => $waMessageId,
+                'type' => $type,
+                'body' => $text,
+                'payload' => $rawPayload,
+                'status' => MessageStatus::RECEIVED,
+            ]);
+
+            RunFulfillmentAgent::dispatch($activeOrder->id, AgentTrigger::BUYER_REPLY, $text);
+
+            return [
+                'duplicate' => false,
+                'message' => $message,
+                'order' => $activeOrder,
+                'action' => 'DISPATCHED_BUYER_REPLY_AGENT',
+            ];
+        }
+
+        $newOrder = SalesOrder::create([
+            'order_code' => $this->decisions->generateOrderCode(),
+            'buyer_id' => $buyer?->id,
+            'source' => $channel === MessageChannel::SIMULATOR ? OrderSource::SIMULATOR : OrderSource::WA_WEBHOOK,
+            'raw_text' => $text,
+            'raw_file_path' => $rawFilePath,
+            'status' => OrderStatus::RECEIVED,
+            'revision' => 1,
+            'total_amount' => 0,
+            'anomaly_flags' => [],
+        ]);
+
+        $message = WaMessage::create([
+            'buyer_id' => $buyer?->id,
+            'sales_order_id' => $newOrder->id,
+            'sender_phone' => $normalizedPhone !== '' ? $normalizedPhone : $senderPhone,
+            'direction' => MessageDirection::IN,
+            'channel' => $channel,
+            'wa_message_id' => $waMessageId,
+            'type' => $type,
+            'body' => $text,
+            'payload' => $rawPayload,
+            'status' => MessageStatus::RECEIVED,
+        ]);
+
+        RunFulfillmentAgent::dispatch($newOrder->id, AgentTrigger::NEW_ORDER);
+
+        return [
+            'duplicate' => false,
+            'message' => $message,
+            'order' => $newOrder,
+            'action' => 'DISPATCHED_NEW_ORDER_AGENT',
+        ];
+    }
+
+    public function createManualOrder(
+        OrderSource $source,
+        ?int $buyerId,
+        ?string $rawText,
+        ?string $rawFilePath = null,
+    ): SalesOrder {
+        $order = SalesOrder::create([
+            'order_code' => $this->decisions->generateOrderCode(),
+            'buyer_id' => $buyerId,
+            'source' => $source,
+            'raw_text' => $rawText,
+            'raw_file_path' => $rawFilePath,
+            'status' => OrderStatus::RECEIVED,
+            'revision' => 1,
+            'total_amount' => 0,
+            'anomaly_flags' => [],
+        ]);
+
+        RunFulfillmentAgent::dispatch($order->id, AgentTrigger::NEW_ORDER);
+
+        return $order;
+    }
+}
