@@ -80,7 +80,7 @@ export default function DemoSettings({ integrations, rules }: Props) {
         <>
             <Head title="Pengaturan Demo & Status Integrasi" />
 
-            <main className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 p-4 md:p-6">
+            <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 p-4 md:p-6">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
                         <h1 className="text-2xl font-bold text-foreground">
@@ -248,7 +248,7 @@ export default function DemoSettings({ integrations, rules }: Props) {
                         Reset Seluruh Data Demo
                     </Button>
                 </section>
-            </main>
+            </div>
 
             <Dialog open={resetOpen} onOpenChange={setResetOpen}>
                 <DialogContent className="sm:max-w-md">

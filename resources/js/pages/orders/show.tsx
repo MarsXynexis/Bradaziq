@@ -223,7 +223,10 @@ export default function OrderShow({
         router.post(
             `/orders/${order.id}/resolve`,
             {
-                buyer_id: !registerNewBuyer && resolveBuyerId ? Number(resolveBuyerId) : null,
+                buyer_id:
+                    !registerNewBuyer && resolveBuyerId
+                        ? Number(resolveBuyerId)
+                        : null,
                 new_buyer: registerNewBuyer ? newBuyer : null,
                 item_mappings: mappedPayload,
             },
@@ -262,14 +265,17 @@ export default function OrderShow({
         <>
             <Head title={`${order.order_code} - Detail SO`} />
 
-            <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 p-4 md:p-6">
+            <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 p-4 md:p-6">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="space-y-1">
                         <Link
                             href="/orders"
                             className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
                         >
-                            <ArrowLeft className="size-3.5" aria-hidden="true" />
+                            <ArrowLeft
+                                className="size-3.5"
+                                aria-hidden="true"
+                            />
                             Kembali ke Incoming Orders
                         </Link>
                         <div className="flex flex-wrap items-center gap-2">
@@ -321,7 +327,9 @@ export default function OrderShow({
                                 </a>
                             </Button>
                         )}
-                        {(isFailed || isNeedsReview || isPendingApproval) && (
+                        {(isFailed ||
+                            isNeedsReview ||
+                            order.status === 'RECEIVED') && (
                             <Button
                                 type="button"
                                 variant="outline"
@@ -725,28 +733,28 @@ export default function OrderShow({
                                 </p>
                             ) : (
                                 <div className="overflow-x-auto">
-                                    <table className="w-full min-w-[700px] text-left text-sm">
+                                    <table className="w-full min-w-[540px] text-left text-sm">
                                         <thead className="border-b border-border bg-muted/40 text-xs font-medium text-muted-foreground">
                                             <tr>
-                                                <th className="px-4 py-2.5">
+                                                <th className="py-2.5 pr-2.5 pl-4">
                                                     SKU & Produk
                                                 </th>
-                                                <th className="px-4 py-2.5 text-center">
+                                                <th className="px-2.5 py-2.5 text-center">
                                                     Skor
                                                 </th>
-                                                <th className="px-4 py-2.5 text-right">
+                                                <th className="px-2.5 py-2.5 text-right">
                                                     Diminta
                                                 </th>
-                                                <th className="px-4 py-2.5 text-right">
-                                                    Tersedia / Alokasi
+                                                <th className="px-2.5 py-2.5 text-right">
+                                                    Alokasi
                                                 </th>
-                                                <th className="px-4 py-2.5 text-right">
+                                                <th className="px-2.5 py-2.5 text-right">
                                                     Disetujui
                                                 </th>
-                                                <th className="px-4 py-2.5 text-right">
-                                                    Harga Satuan
+                                                <th className="px-2.5 py-2.5 text-right">
+                                                    Harga
                                                 </th>
-                                                <th className="px-4 py-2.5 text-right">
+                                                <th className="py-2.5 pr-4 pl-2.5 text-right">
                                                     Subtotal
                                                 </th>
                                             </tr>
@@ -763,7 +771,7 @@ export default function OrderShow({
 
                                                 return (
                                                     <tr key={item.id}>
-                                                        <td className="px-4 py-3">
+                                                        <td className="py-2.5 pr-2.5 pl-4">
                                                             <p className="font-mono text-xs font-semibold text-foreground">
                                                                 {item.sku ??
                                                                     'UNMAPPED'}
@@ -808,16 +816,16 @@ export default function OrderShow({
                                                                 />
                                                             )}
                                                         </td>
-                                                        <td className="tabular-data px-4 py-3 text-center text-xs">
+                                                        <td className="tabular-data px-2.5 py-2.5 text-center text-xs whitespace-nowrap">
                                                             {item.match_score !==
                                                             null
                                                                 ? `${Math.round(item.match_score * 100)}%`
                                                                 : '-'}
                                                         </td>
-                                                        <td className="tabular-data px-4 py-3 text-right">
+                                                        <td className="tabular-data px-2.5 py-2.5 text-right whitespace-nowrap">
                                                             {item.requested_qty}
                                                         </td>
-                                                        <td className="tabular-data px-4 py-3 text-right text-xs">
+                                                        <td className="tabular-data px-2.5 py-2.5 text-right text-xs whitespace-nowrap">
                                                             <span className="block text-foreground">
                                                                 {
                                                                     item.fulfillable_qty
@@ -835,7 +843,7 @@ export default function OrderShow({
                                                                 </span>
                                                             )}
                                                         </td>
-                                                        <td className="px-4 py-3 text-right">
+                                                        <td className="px-2.5 py-2.5 text-right">
                                                             {isPendingApproval &&
                                                             canApprove ? (
                                                                 <Input
@@ -877,18 +885,18 @@ export default function OrderShow({
                                                                     className="tabular-data ml-auto h-9 w-20 text-right"
                                                                 />
                                                             ) : (
-                                                                <span className="tabular-data font-medium">
+                                                                <span className="tabular-data font-medium whitespace-nowrap">
                                                                     {item.approved_qty ??
                                                                         item.fulfillable_qty}
                                                                 </span>
                                                             )}
                                                         </td>
-                                                        <td className="tabular-data px-4 py-3 text-right text-xs">
+                                                        <td className="tabular-data px-2.5 py-2.5 text-right text-xs whitespace-nowrap">
                                                             {formatRupiah(
                                                                 item.unit_price,
                                                             )}
                                                         </td>
-                                                        <td className="tabular-data px-4 py-3 text-right font-medium">
+                                                        <td className="tabular-data py-2.5 pr-4 pl-2.5 text-right font-medium whitespace-nowrap">
                                                             {formatRupiah(
                                                                 currentQty *
                                                                     item.unit_price,
@@ -1081,12 +1089,14 @@ export default function OrderShow({
                         reloadOnly={['order']}
                     />
                 </div>
-            </main>
+            </div>
 
             <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
                 <DialogContent className="sm:max-w-md">
                     <DialogHeader>
-                        <DialogTitle>Tolak Pesanan {order.order_code}</DialogTitle>
+                        <DialogTitle>
+                            Tolak Pesanan {order.order_code}
+                        </DialogTitle>
                         <DialogDescription>
                             Reservasi stok akan dilepas. Alasan internal wajib
                             diisi dan hanya dicatat pada audit log (tidak

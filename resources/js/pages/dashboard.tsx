@@ -89,7 +89,7 @@ export default function Dashboard({
         <>
             <Head title="Dasbor Operasional" />
 
-            <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 p-4 md:p-6">
+            <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 p-4 md:p-6">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
                         <h1 className="text-2xl font-bold text-foreground">
@@ -101,7 +101,11 @@ export default function Dashboard({
                         </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                        <Button asChild variant="outline" className="min-h-[40px]">
+                        <Button
+                            asChild
+                            variant="outline"
+                            className="min-h-[40px]"
+                        >
                             <Link href="/simulator">WA Chat Simulator</Link>
                         </Button>
                         <Button asChild className="min-h-[40px]">
@@ -269,9 +273,7 @@ export default function Dashboard({
                                     </h2>
                                 </div>
                                 <Button asChild variant="outline" size="sm">
-                                    <Link href="/inventory">
-                                        Kelola Stok
-                                    </Link>
+                                    <Link href="/inventory">Kelola Stok</Link>
                                 </Button>
                             </div>
 
@@ -324,7 +326,7 @@ export default function Dashboard({
                         showOrderCode
                     />
                 </div>
-            </main>
+            </div>
         </>
     );
 }

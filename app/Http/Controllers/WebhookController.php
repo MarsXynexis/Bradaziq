@@ -96,7 +96,9 @@ class WebhookController extends Controller
         } catch (InvalidSignatureException) {
             return response()->json(['ok' => false, 'message' => 'Invalid signature'], 401);
         } catch (DomainException $e) {
-            return response()->json(['ok' => false, 'message' => $e->getMessage()], 404);
+            $status = str_contains($e->getMessage(), 'tidak ditemukan') ? 404 : 422;
+
+            return response()->json(['ok' => false, 'message' => $e->getMessage()], $status);
         }
 
         return response()->json(['ok' => true]);

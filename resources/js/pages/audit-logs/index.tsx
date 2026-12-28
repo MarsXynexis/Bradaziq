@@ -36,7 +36,7 @@ export default function AuditLogsIndex({ logs, actions, filters }: Props) {
         <>
             <Head title="Audit Log" />
 
-            <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 p-4 md:p-6">
+            <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 p-4 md:p-6">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
                         <h1 className="text-2xl font-bold text-foreground">
@@ -212,7 +212,7 @@ export default function AuditLogsIndex({ logs, actions, filters }: Props) {
                         </div>
                     )}
                 </section>
-            </main>
+            </div>
 
             <AuditDetailDrawer
                 entry={selected}

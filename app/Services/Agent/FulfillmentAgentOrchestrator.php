@@ -35,6 +35,14 @@ class FulfillmentAgentOrchestrator
 
         try {
             $order->refresh();
+            if ($trigger === AgentTrigger::RERUN && ! in_array($order->status, [
+                OrderStatus::RECEIVED,
+                OrderStatus::AGENT_FAILED,
+                OrderStatus::NEEDS_REVIEW,
+            ], true)) {
+                throw new \DomainException("Agen tidak dapat dijalankan ulang untuk pesanan berstatus {$order->status->value}.");
+            }
+
             $order->load('buyer', 'items.product');
 
             $model = (string) config('services.gemini.model', 'gemini-3.5-flash-lite');

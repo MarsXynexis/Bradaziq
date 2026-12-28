@@ -95,7 +95,7 @@ export default function BuyersIndex({ buyers, filters }: Props) {
         <>
             <Head title="Mitra Pembeli" />
 
-            <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 p-4 md:p-6">
+            <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 p-4 md:p-6">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
                         <h1 className="text-2xl font-bold text-foreground">
@@ -244,13 +244,15 @@ export default function BuyersIndex({ buyers, filters }: Props) {
                         </table>
                     </div>
                 </section>
-            </main>
+            </div>
 
             <Dialog open={modalOpen} onOpenChange={setModalOpen}>
                 <DialogContent className="sm:max-w-md">
                     <DialogHeader>
                         <DialogTitle>
-                            {editing ? 'Ubah Mitra Pembeli' : 'Tambah Mitra Baru'}
+                            {editing
+                                ? 'Ubah Mitra Pembeli'
+                                : 'Tambah Mitra Baru'}
                         </DialogTitle>
                         <DialogDescription>
                             Nomor WhatsApp otomatis dinormalisasi ke format

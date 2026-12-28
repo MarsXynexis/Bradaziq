@@ -5,10 +5,7 @@ import { Breadcrumbs } from '@/components/breadcrumbs';
 import { InputPoModal } from '@/components/erp/input-po-modal';
 import { Button } from '@/components/ui/button';
 import { SidebarTrigger } from '@/components/ui/sidebar';
-import type {
-    BreadcrumbItem as BreadcrumbItemType,
-    NavCounts,
-} from '@/types';
+import type { BreadcrumbItem as BreadcrumbItemType, NavCounts } from '@/types';
 
 export function AppSidebarHeader({
     breadcrumbs = [],

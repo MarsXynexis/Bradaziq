@@ -18,19 +18,13 @@ class SimulatorController extends Controller
     public function index(Request $request): Response
     {
         $buyers = Buyer::query()
+            ->with(['latestWaMessage', 'latestSalesOrder'])
             ->orderByRaw('CASE WHEN channel = ? THEN 0 ELSE 1 END', [BuyerChannel::SIMULATOR->value])
             ->orderBy('store_name')
             ->get()
             ->map(function (Buyer $buyer): array {
-                $latestMessage = WaMessage::query()
-                    ->where('buyer_id', $buyer->id)
-                    ->latest('id')
-                    ->first();
-
-                $latestOrder = SalesOrder::query()
-                    ->where('buyer_id', $buyer->id)
-                    ->latest('id')
-                    ->first(['id', 'order_code', 'status']);
+                $latestMessage = $buyer->latestWaMessage;
+                $latestOrder = $buyer->latestSalesOrder;
 
                 return [
                     'id' => $buyer->id,

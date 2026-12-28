@@ -212,10 +212,7 @@ export function AgentLogPanel({
                     aria-label="Muat ulang log agen"
                 >
                     <RefreshCw
-                        className={cn(
-                            'size-3.5',
-                            refreshing && 'animate-spin',
-                        )}
+                        className={cn('size-3.5', refreshing && 'animate-spin')}
                         aria-hidden="true"
                     />
                     <span className="hidden sm:inline">Muat Ulang</span>

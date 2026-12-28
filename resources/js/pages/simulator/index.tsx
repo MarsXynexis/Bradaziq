@@ -10,11 +10,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { formatTimeOnly } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type {
-    AgentStepData,
-    BreadcrumbItem,
-    WaMessageData,
-} from '@/types';
+import type { AgentStepData, BreadcrumbItem, WaMessageData } from '@/types';
 
 type SimulatorBuyer = {
     id: number;
@@ -111,7 +107,7 @@ export default function SimulatorIndex({
         <>
             <Head title="WA Chat Simulator" />
 
-            <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 p-4 md:p-6">
+            <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 p-4 md:p-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                         <h1 className="text-2xl font-bold text-foreground">
@@ -410,7 +406,7 @@ export default function SimulatorIndex({
                         />
                     </div>
                 </div>
-            </main>
+            </div>
         </>
     );
 }
