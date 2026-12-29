@@ -9,11 +9,11 @@
         -X-Powered-By
     }
 
-    handle /app* {
+    handle /app/* {
         reverse_proxy reverb:8080
     }
 
-    handle /apps* {
+    handle /apps/* {
         reverse_proxy reverb:8080
     }
 

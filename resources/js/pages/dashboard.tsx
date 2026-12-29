@@ -307,10 +307,7 @@ export default function Dashboard({
                                                     {product.unit}
                                                 </p>
                                                 <p className="tabular-data text-xs text-muted-foreground">
-                                                    Tersedia:{' '}
-                                                    {product.available} (
-                                                    reserved: {product.reserved}
-                                                    )
+                                                    {`Tersedia: ${product.available} (reserved: ${product.reserved})`}
                                                 </p>
                                             </div>
                                         </li>
