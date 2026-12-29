@@ -50,3 +50,25 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Extract WA gateway Docker metadata
+        id: meta-wa
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/marsxynexis/bradaziq-wa
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=sha-
+
+      - name: Build and push WA gateway image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./wa-gateway
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta-wa.outputs.tags }}
+          labels: ${{ steps.meta-wa.outputs.labels }}
+          cache-from: type=gha,scope=wa-gateway
+          cache-to: type=gha,scope=wa-gateway,mode=max

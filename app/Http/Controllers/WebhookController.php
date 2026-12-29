@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\BuyerDecision;
 use App\Enums\MessageChannel;
 use App\Exceptions\InvalidSignatureException;
 use App\Services\FulfillmentService;
@@ -119,13 +120,27 @@ class WebhookController extends Controller
         $router->handleInbound(
             senderPhone: $from,
             text: $text,
-            buttonPayload: null,
+            buttonPayload: $this->resolveBaileysButtonPayload($text),
             channel: MessageChannel::META,
             waMessageId: is_string($waMessageId) && $waMessageId !== '' ? $waMessageId : null,
             rawPayload: is_array($raw) ? $raw : $request->all(),
         );
 
         return response()->json(['ok' => true]);
+    }
+
+    private function resolveBaileysButtonPayload(string $text): ?string
+    {
+        $normalized = preg_replace('/\s+/', ' ', mb_strtolower(trim($text)));
+        $normalized = ltrim(trim((string) $normalized), "-* \t");
+
+        return match ($normalized) {
+            'konfirmasi' => BuyerDecision::CONFIRM->value,
+            'kirim + backorder' => BuyerDecision::BACKORDER_REST->value,
+            'kirim + batal sisa', 'batal sisa' => BuyerDecision::CANCEL_REST->value,
+            'batalkan', 'batal semua' => BuyerDecision::CANCEL_ALL->value,
+            default => null,
+        };
     }
 
     public function handleMidtrans(Request $request, FulfillmentService $fulfillment): JsonResponse

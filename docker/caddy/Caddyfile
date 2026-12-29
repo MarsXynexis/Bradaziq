@@ -23,3 +23,8 @@
         file_server
     }
 }
+
+:8081 {
+    root * /var/www/html/public
+    php_fastcgi app:9000
+}

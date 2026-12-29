@@ -10,8 +10,10 @@ import pino from 'pino';
 import qrcode from 'qrcode-terminal';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const AUTH_DIR = path.join(__dirname, 'auth_info');
+const AUTH_DIR =
+    process.env.BAILEYS_AUTH_DIR || path.join(__dirname, 'auth_info');
 
+const HOST = process.env.BAILEYS_HOST || '127.0.0.1';
 const PORT = Number(process.env.BAILEYS_PORT || 3001);
 const SECRET = process.env.BAILEYS_GATEWAY_SECRET || 'local-baileys-secret';
 const LARAVEL_WEBHOOK_URL =
@@ -298,9 +300,9 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify({ ok: false, error: 'Not found' }));
 });
 
-server.listen(PORT, '127.0.0.1', () => {
+server.listen(PORT, HOST, () => {
     console.log(
-        `[Baileys Gateway] HTTP server aktif di http://127.0.0.1:${PORT}`,
+        `[Baileys Gateway] HTTP server aktif di http://${HOST}:${PORT}`,
     );
     console.log(`[Baileys Gateway] Webhook Laravel: ${LARAVEL_WEBHOOK_URL}`);
     startWhatsApp().catch((err) => {

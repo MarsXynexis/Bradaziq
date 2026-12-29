@@ -5,10 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Services\DemoResetService;
 use DomainException;
+use Illuminate\Http\Client\Response as HttpClientResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Http;
 use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
@@ -89,13 +91,7 @@ class DemoSettingsController extends Controller
         $metaPhoneId = trim((string) config('services.meta_wa.phone_number_id', ''));
 
         $waIntegration = $waProvider === 'baileys'
-            ? [
-                'key' => 'whatsapp',
-                'label' => 'WhatsApp Gateway (Baileys)',
-                'ready' => $baileysUrl !== '' && $baileysSecret !== '',
-                'status_label' => $baileysUrl !== '' && $baileysSecret !== '' ? 'Terkonfigurasi' : 'Mode Simulator',
-                'detail' => $baileysUrl !== '' ? "Gateway: {$baileysUrl}" : 'BAILEYS_GATEWAY_URL kosong',
-            ]
+            ? $this->inspectBaileysIntegration($baileysUrl, $baileysSecret)
             : [
                 'key' => 'meta_wa',
                 'label' => 'Meta WhatsApp Cloud API',
@@ -138,6 +134,55 @@ class DemoSettingsController extends Controller
                     : 'Gunakan tombol Simulasikan Pembayaran Lunas',
             ],
             $waIntegration,
+        ];
+    }
+
+    /**
+     * @return array{key: string, label: string, ready: bool, status_label: string, detail: string}
+     */
+    private function inspectBaileysIntegration(string $baileysUrl, string $baileysSecret): array
+    {
+        if ($baileysUrl === '' || $baileysSecret === '') {
+            return [
+                'key' => 'whatsapp',
+                'label' => 'WhatsApp Gateway (Baileys)',
+                'ready' => false,
+                'status_label' => 'Mode Simulator',
+                'detail' => 'BAILEYS_GATEWAY_URL atau BAILEYS_GATEWAY_SECRET kosong',
+            ];
+        }
+
+        try {
+            /** @var HttpClientResponse $response */
+            $response = Http::timeout(2)->get(rtrim($baileysUrl, '/').'/health');
+            $json = $response->json();
+
+            if ($response->successful() && is_array($json)) {
+                $connected = (bool) ($json['connected'] ?? false);
+                $user = isset($json['user']) && is_string($json['user']) && $json['user'] !== ''
+                    ? $json['user']
+                    : $baileysUrl;
+
+                return [
+                    'key' => 'whatsapp',
+                    'label' => 'WhatsApp Gateway (Baileys)',
+                    'ready' => $connected,
+                    'status_label' => $connected ? 'Terhubung' : 'Menunggu Scan QR',
+                    'detail' => $connected
+                        ? "WA tertaut: {$user}"
+                        : "Gateway aktif ({$baileysUrl}), silakan scan QR via docker compose logs -f wa-gateway",
+                ];
+            }
+        } catch (Throwable) {
+            // Fall through to offline status below.
+        }
+
+        return [
+            'key' => 'whatsapp',
+            'label' => 'WhatsApp Gateway (Baileys)',
+            'ready' => false,
+            'status_label' => 'Gateway Offline',
+            'detail' => "Tidak terhubung ke {$baileysUrl}",
         ];
     }
 }

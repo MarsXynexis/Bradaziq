@@ -9,6 +9,7 @@ x-app-common: &app-common
         REVERB_HOST: reverb
         REVERB_PORT: 8080
         REVERB_SCHEME: http
+        BAILEYS_GATEWAY_URL: http://wa-gateway:3001
     networks:
         - erp_net
 
@@ -96,12 +97,29 @@ services:
         networks:
             - erp_net
 
+    wa-gateway:
+        image: ${WA_GATEWAY_IMAGE:-ghcr.io/marsxynexis/bradaziq-wa:latest}
+        build: ./wa-gateway
+        restart: unless-stopped
+        environment:
+            BAILEYS_HOST: 0.0.0.0
+            BAILEYS_PORT: 3001
+            BAILEYS_GATEWAY_SECRET: ${BAILEYS_GATEWAY_SECRET:-local-baileys-secret}
+            LARAVEL_WEBHOOK_URL: http://caddy:8081/webhooks/baileys
+        volumes:
+            - wa_gateway_auth:/app/auth_info
+        depends_on:
+            - caddy
+        networks:
+            - erp_net
+
 volumes:
     storage_data:
     public_data:
     redis_data:
     caddy_data:
     caddy_config:
+    wa_gateway_auth:
 
 networks:
     erp_net:

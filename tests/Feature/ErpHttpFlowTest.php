@@ -581,3 +581,81 @@ test('dashboard reports total lowStockCount even when more than 5 products are l
             ->where('lowStockCount', $totalLow)
             ->has('lowStockProducts', 5));
 });
+
+test('baileys webhook checks secret, dispatches new orders, and resolves exact option replies deterministically', function () {
+    Bus::fake([RunFulfillmentAgent::class]);
+    config()->set('services.baileys.secret', 'test-baileys-secret');
+
+    $buyer = Buyer::query()->where('store_name', 'Toko Sumber Rejeki')->firstOrFail();
+
+    $this->postJson('/webhooks/baileys', [
+        'from' => ltrim($buyer->phone, '+'),
+        'text' => 'Pesan 10 indomie goreng',
+    ])->assertUnauthorized();
+
+    $this->withHeader('X-Baileys-Secret', 'test-baileys-secret')
+        ->postJson('/webhooks/baileys', [
+            'from' => ltrim($buyer->phone, '+'),
+            'text' => 'Pesan 10 indomie goreng',
+            'message_id' => 'BAE-NEW-001',
+        ])
+        ->assertOk()
+        ->assertJson(['ok' => true]);
+
+    Bus::assertDispatched(
+        RunFulfillmentAgent::class,
+        fn (RunFulfillmentAgent $job): bool => $job->trigger === AgentTrigger::NEW_ORDER,
+    );
+
+    Bus::fake([RunFulfillmentAgent::class]);
+    $awaiting = SalesOrder::create([
+        'order_code' => 'SO-BAE-WAIT-01',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::WA_WEBHOOK,
+        'status' => OrderStatus::AWAITING_BUYER,
+        'revision' => 1,
+        'total_amount' => 100000,
+    ]);
+
+    $this->withHeader('X-Baileys-Secret', 'test-baileys-secret')
+        ->postJson('/webhooks/baileys', [
+            'from' => ltrim($buyer->phone, '+'),
+            'text' => '- Kirim + Backorder',
+            'message_id' => 'BAE-BTN-001',
+        ])
+        ->assertOk()
+        ->assertJson(['ok' => true]);
+
+    expect($awaiting->fresh()->status)->toBe(OrderStatus::WAITING_STOCK)
+        ->and($awaiting->fresh()->buyer_decision?->value)->toBe('BACKORDER_REST')
+        ->and($awaiting->fresh()->buyer_decision_source?->value)->toBe('BUTTON');
+    Bus::assertNotDispatched(RunFulfillmentAgent::class);
+});
+
+test('demo settings probes baileys gateway health status accurately', function () {
+    $manager = User::query()->where('email', 'manager@bradaziq.test')->firstOrFail();
+    config()->set('services.wa_provider', 'baileys');
+    config()->set('services.baileys.url', 'http://wa-gateway:3001');
+    config()->set('services.baileys.secret', 'test-baileys-secret');
+
+    Http::fake([
+        'http://wa-gateway:3001/health' => Http::sequence()
+            ->push(['ok' => true, 'connected' => false, 'user' => null])
+            ->push(['ok' => true, 'connected' => true, 'user' => '628123456789:1@s.whatsapp.net']),
+    ]);
+
+    $this->actingAs($manager)
+        ->get('/demo-settings')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('integrations.4.label', 'WhatsApp Gateway (Baileys)')
+            ->where('integrations.4.ready', false)
+            ->where('integrations.4.status_label', 'Menunggu Scan QR'));
+
+    $this->actingAs($manager)
+        ->get('/demo-settings')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('integrations.4.ready', true)
+            ->where('integrations.4.status_label', 'Terhubung'));
+});
