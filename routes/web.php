@@ -17,6 +17,7 @@ Route::inertia('/', 'welcome')->name('home');
 Route::prefix('webhooks')->name('webhooks.')->group(function () {
     Route::get('whatsapp', [WebhookController::class, 'verifyWhatsApp'])->name('whatsapp.verify');
     Route::post('whatsapp', [WebhookController::class, 'handleWhatsApp'])->name('whatsapp.handle');
+    Route::post('baileys', [WebhookController::class, 'handleBaileys'])->name('baileys.handle');
     Route::post('midtrans', [WebhookController::class, 'handleMidtrans'])->name('midtrans.handle');
 });
 

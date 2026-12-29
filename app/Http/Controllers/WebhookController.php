@@ -89,6 +89,38 @@ class WebhookController extends Controller
         return response()->json(['ok' => true]);
     }
 
+    public function handleBaileys(
+        Request $request,
+        InboundMessageRouter $router,
+    ): JsonResponse {
+        $expectedSecret = (string) config('services.baileys.secret', '');
+        $providedSecret = (string) $request->header('X-Baileys-Secret', '');
+
+        if ($expectedSecret === '' || ! hash_equals($expectedSecret, $providedSecret)) {
+            return response()->json(['ok' => false, 'message' => 'Invalid gateway secret'], 401);
+        }
+
+        $from = trim((string) $request->input('from', ''));
+        $text = trim((string) $request->input('text', ''));
+        $waMessageId = $request->input('message_id');
+        $raw = $request->input('raw');
+
+        if ($from === '' || $text === '') {
+            return response()->json(['ok' => true, 'ignored' => true]);
+        }
+
+        $router->handleInbound(
+            senderPhone: $from,
+            text: $text,
+            buttonPayload: null,
+            channel: MessageChannel::META,
+            waMessageId: is_string($waMessageId) && $waMessageId !== '' ? $waMessageId : null,
+            rawPayload: is_array($raw) ? $raw : $request->all(),
+        );
+
+        return response()->json(['ok' => true]);
+    }
+
     public function handleMidtrans(Request $request, FulfillmentService $fulfillment): JsonResponse
     {
         try {

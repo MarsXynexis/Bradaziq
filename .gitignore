@@ -45,3 +45,5 @@ yarn-error.log
 /opencode.jsonc
 .neon
 .env.local
+/wa-gateway/node_modules
+/wa-gateway/auth_info

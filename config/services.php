@@ -40,6 +40,13 @@ return [
         'model' => env('GEMINI_MODEL', 'gemini-3.5-flash-lite'),
     ],
 
+    'wa_provider' => env('WA_PROVIDER', 'meta'),
+
+    'baileys' => [
+        'url' => rtrim((string) env('BAILEYS_GATEWAY_URL', 'http://127.0.0.1:3001'), '/'),
+        'secret' => env('BAILEYS_GATEWAY_SECRET', 'local-baileys-secret'),
+    ],
+
     'meta_wa' => [
         'api_version' => env('META_WA_API_VERSION', 'v21.0'),
         'token' => env('META_WA_TOKEN', ''),

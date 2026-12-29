@@ -1059,6 +1059,45 @@ class FulfillmentToolRegistry
     }
 
     /**
+     * Safety net: if the LLM saved a valid draft without blocking flags (e.g. PARTIAL_STOCK)
+     * but skipped calling send_order_confirmation, send it deterministically so the order
+     * never gets stuck in PROCESSING.
+     */
+    public function ensureConfirmationSent(SalesOrder $order, AgentRunContext $ctx): bool
+    {
+        $order->refresh();
+        $order->loadMissing('items.product', 'buyer');
+
+        if ($order->status !== OrderStatus::PROCESSING || $order->buyer === null || $order->items->isEmpty()) {
+            return false;
+        }
+
+        $flags = is_array($order->anomaly_flags) ? $order->anomaly_flags : [];
+        foreach ($flags as $flagValue) {
+            if (AnomalyFlag::tryFrom($flagValue)?->isBlocking() === true) {
+                return false;
+            }
+        }
+
+        $result = $this->sendConfirmationForOrder($order, $ctx);
+
+        $this->steps->record(
+            $order,
+            AgentStepKind::TOOL_CALL,
+            AgentStepStatus::SUCCESS,
+            agentRunId: $ctx->run->id,
+            toolName: 'send_order_confirmation',
+            toolTier: ToolTier::DRAFT,
+            inputSummary: json_encode(['sales_order_id' => $order->id], JSON_UNESCAPED_UNICODE) ?: null,
+            outputSummary: "Konfirmasi terkirim ke {$order->buyer->store_name} ({$result['delivery_status']}).",
+            inputJson: ['sales_order_id' => $order->id],
+            outputJson: $result,
+        );
+
+        return true;
+    }
+
+    /**
      * @return array{message_id: int, delivery_status: string, status: string, buttons: array<int, array{id: string, title: string}>}
      */
     private function sendConfirmationForOrder(SalesOrder $order, AgentRunContext $ctx): array

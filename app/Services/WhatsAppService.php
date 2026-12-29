@@ -57,6 +57,13 @@ class WhatsAppService
             return $this->storeSimulatorMessage($buyer, $order, MessageType::TEXT, $body);
         }
 
+        if ($this->isBaileys()) {
+            return $this->dispatchBaileys($buyer, $order, MessageType::TEXT, $body, [
+                'to' => ltrim($buyer->phone, '+'),
+                'text' => $body,
+            ]);
+        }
+
         if (! $this->isWithinServiceWindow($buyer)) {
             if ($templateFallback !== null && in_array($templateFallback, self::ALLOWED_TEMPLATES, true)) {
                 return $this->sendTemplate($buyer, $templateFallback, $templateParams, $body, $order);
@@ -120,6 +127,21 @@ class WhatsAppService
             ]);
         }
 
+        if ($this->isBaileys()) {
+            $optionsText = collect($limitedButtons)
+                ->map(fn (array $btn): string => "- {$btn['title']}")
+                ->implode("\n");
+            $textWithOptions = $optionsText !== ''
+                ? "{$body}\n\nBalas pesan ini dengan salah satu pilihan:\n{$optionsText}"
+                : $body;
+
+            return $this->dispatchBaileys($buyer, $order, MessageType::INTERACTIVE, $textWithOptions, [
+                'to' => ltrim($buyer->phone, '+'),
+                'text' => $textWithOptions,
+                'buttons' => $limitedButtons,
+            ]);
+        }
+
         if (! $this->isWithinServiceWindow($buyer)) {
             return $this->storeFallback(
                 $buyer,
@@ -170,6 +192,14 @@ class WhatsAppService
             ]);
         }
 
+        if ($this->isBaileys()) {
+            return $this->dispatchBaileys($buyer, $order, MessageType::TEMPLATE, $previewBody, [
+                'to' => ltrim($buyer->phone, '+'),
+                'text' => $previewBody,
+                'template' => $templateName,
+            ]);
+        }
+
         if (! in_array($templateName, self::ALLOWED_TEMPLATES, true)) {
             return $this->storeFallback(
                 $buyer,
@@ -205,6 +235,73 @@ class WhatsAppService
             'payload' => $payload,
             'status' => MessageStatus::SENT,
         ]);
+    }
+
+    private function isBaileys(): bool
+    {
+        return strtolower((string) config('services.wa_provider', 'meta')) === 'baileys';
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function dispatchBaileys(
+        Buyer $buyer,
+        ?SalesOrder $order,
+        MessageType $type,
+        string $body,
+        array $payload,
+    ): WaMessage {
+        $url = (string) config('services.baileys.url', 'http://127.0.0.1:3001');
+        $secret = (string) config('services.baileys.secret', '');
+
+        try {
+            /** @var Response $response */
+            $response = Http::withHeaders(['X-Baileys-Secret' => $secret])
+                ->timeout(15)
+                ->post("{$url}/send", [
+                    'to' => ltrim($buyer->phone, '+'),
+                    'text' => $body,
+                ]);
+
+            if ($response->successful()) {
+                $responseJson = $response->json();
+                $messageId = is_array($responseJson) && isset($responseJson['id'])
+                    ? (string) $responseJson['id']
+                    : null;
+
+                return WaMessage::create([
+                    'buyer_id' => $buyer->id,
+                    'sales_order_id' => $order?->id,
+                    'sender_phone' => $buyer->phone,
+                    'direction' => MessageDirection::OUT,
+                    'channel' => MessageChannel::META,
+                    'wa_message_id' => $messageId,
+                    'type' => $type,
+                    'body' => $body,
+                    'payload' => $payload,
+                    'status' => MessageStatus::SENT,
+                ]);
+            }
+
+            return $this->storeFallback(
+                $buyer,
+                $order,
+                $type,
+                $body,
+                $payload,
+                "Baileys Gateway HTTP {$response->status()}: {$response->body()}",
+            );
+        } catch (Throwable $e) {
+            return $this->storeFallback(
+                $buyer,
+                $order,
+                $type,
+                $body,
+                $payload,
+                'Baileys Gateway tidak terhubung: '.$e->getMessage(),
+            );
+        }
     }
 
     /**
