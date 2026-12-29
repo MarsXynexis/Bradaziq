@@ -409,6 +409,16 @@ class SalesOrderController extends Controller
 
     public function rerun(SalesOrder $salesOrder): RedirectResponse
     {
+        $allowedStatuses = [
+            OrderStatus::RECEIVED,
+            OrderStatus::AGENT_FAILED,
+            OrderStatus::NEEDS_REVIEW,
+        ];
+
+        if (! in_array($salesOrder->status, $allowedStatuses, true)) {
+            return back()->with('error', "Agen tidak dapat dijalankan ulang untuk pesanan berstatus {$salesOrder->status->value}.");
+        }
+
         RunFulfillmentAgent::dispatch($salesOrder->id, AgentTrigger::RERUN);
 
         return back()->with('success', "Asisten AI dijalankan ulang untuk {$salesOrder->order_code}.");

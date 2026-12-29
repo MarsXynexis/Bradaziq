@@ -72,7 +72,7 @@ export default function OrdersIndex({ orders, filters, statusCounts }: Props) {
         <>
             <Head title="Incoming Orders" />
 
-            <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 p-4 md:p-6">
+            <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 p-4 md:p-6">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
                         <h1 className="text-2xl font-bold text-foreground">
@@ -330,7 +330,7 @@ export default function OrdersIndex({ orders, filters, statusCounts }: Props) {
                         </div>
                     )}
                 </section>
-            </main>
+            </div>
         </>
     );
 }

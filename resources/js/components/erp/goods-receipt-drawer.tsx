@@ -173,7 +173,8 @@ export function GoodsReceiptDrawer({ open, onOpenChange, products }: Props) {
                                                     key={product.id}
                                                     value={product.id}
                                                 >
-                                                    {product.name} ({product.sku})
+                                                    {product.name} (
+                                                    {product.sku})
                                                 </option>
                                             ))}
                                         </select>

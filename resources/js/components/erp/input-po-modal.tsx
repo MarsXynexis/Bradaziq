@@ -72,8 +72,8 @@ export function InputPoModal({ open, onOpenChange }: Props) {
                 <DialogHeader>
                     <DialogTitle>Input Pesanan Manual (PO)</DialogTitle>
                     <DialogDescription>
-                        Unggah file PO (PDF/JPG/PNG, maks. 5 MB) atau tempel teks
-                        pesanan untuk diproses Asisten AI.
+                        Unggah file PO (PDF/JPG/PNG, maks. 5 MB) atau tempel
+                        teks pesanan untuk diproses Asisten AI.
                     </DialogDescription>
                 </DialogHeader>
 

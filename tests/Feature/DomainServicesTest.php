@@ -480,13 +480,117 @@ test('demo reset service requires manager, restores seed state, and enforces 60s
         'status' => OrderStatus::RECEIVED,
     ]);
 
+    Storage::disk('local')->put('documents/inv-temp.pdf', 'pdf');
+    Storage::disk('local')->put('po/po-temp.pdf', 'po');
+
     $reset->reset($manager);
 
     expect(SalesOrder::query()->where('order_code', 'SO-TEMP-9999')->exists())->toBeFalse()
         ->and(Product::query()->count())->toBe(30)
         ->and(Buyer::query()->count())->toBe(10)
         ->and(SalesOrder::query()->count())->toBe(15)
+        ->and(Storage::disk('local')->exists('documents/inv-temp.pdf'))->toBeFalse()
+        ->and(Storage::disk('local')->exists('po/po-temp.pdf'))->toBeFalse()
         ->and(AuditLog::query()->where('action', 'demo.reset')->exists())->toBeTrue();
 
     expect(fn () => $reset->reset($manager))->toThrow(DomainException::class);
+
+    Cache::forget('erp:demo_reset:last_at');
+    $lock = Cache::lock('erp:demo_reset:lock', 60);
+    expect($lock->get())->toBeTrue();
+    try {
+        expect(fn () => $reset->reset($manager))->toThrow(DomainException::class);
+    } finally {
+        $lock->release();
+    }
+});
+
+test('competing approvals on tight stock never oversell and re-flag PARTIAL_STOCK (NFR-01, FR-HITL-04)', function () {
+    Http::fake([
+        'https://app.sandbox.midtrans.com/snap/v1/transactions' => Http::response([
+            'token' => 'snap-token-comp',
+            'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-token-comp',
+        ], 201),
+    ]);
+
+    $fulfillment = app(FulfillmentService::class);
+    $manager = User::query()->where('email', 'manager@bradaziq.test')->firstOrFail();
+    $buyer = Buyer::query()->firstOrFail();
+    $oil = Product::query()->where('sku', 'MYK-BM-2L')->firstOrFail();
+
+    // Order A holds 20 soft reserve; Order B is pending with 15 (no active soft reserve, simulating expired hold).
+    $orderA = createPendingOrder($buyer, $oil, 20, 20, 204000);
+    $orderB = SalesOrder::create([
+        'order_code' => 'SO-COMP-B',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::SIMULATOR,
+        'status' => OrderStatus::PENDING_APPROVAL,
+        'revision' => 1,
+        'total_amount' => 15 * 204000,
+        'anomaly_flags' => [],
+    ]);
+    SalesOrderItem::create([
+        'sales_order_id' => $orderB->id,
+        'product_id' => $oil->id,
+        'raw_name' => $oil->name,
+        'raw_unit' => $oil->unit,
+        'requested_qty' => 15,
+        'fulfillable_qty' => 15,
+        'backorder_qty' => 0,
+        'unit_price' => 204000,
+        'subtotal' => 15 * 204000,
+        'match_score' => 1.0,
+    ]);
+
+    $approvedA = $fulfillment->approveOrder($orderA, $manager);
+    expect($approvedA->status)->toBe(OrderStatus::AWAITING_PAYMENT)
+        ->and($oil->fresh()->availableQty())->toBe(5);
+
+    expect(fn () => $fulfillment->approveOrder($orderB, $manager))
+        ->toThrow(InsufficientStockException::class);
+
+    $freshB = $orderB->fresh();
+    expect($freshB->status)->toBe(OrderStatus::PENDING_APPROVAL)
+        ->and($freshB->anomaly_flags)->toContain(AnomalyFlag::PARTIAL_STOCK->value)
+        ->and($oil->fresh()->availableQty())->toBeGreaterThanOrEqual(0)
+        ->and($oil->fresh()->availableQty())->toBe(5);
+});
+
+test('approveOrder succeeds with FALLBACK message when Meta rejects unlisted number (AC-09)', function () {
+    Http::fake([
+        'https://app.sandbox.midtrans.com/snap/v1/transactions' => Http::response([
+            'token' => 'snap-token-ac09',
+            'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-token-ac09',
+        ], 201),
+        'https://graph.facebook.com/*' => Http::response([
+            'error' => [
+                'message' => '(#131030) Recipient phone number not in allowed list',
+                'code' => 131030,
+            ],
+        ], 400),
+    ]);
+
+    $fulfillment = app(FulfillmentService::class);
+    $manager = User::query()->where('email', 'manager@bradaziq.test')->firstOrFail();
+    $indomie = Product::query()->where('sku', 'IND-GRG-40')->firstOrFail();
+
+    $waBuyer = Buyer::create([
+        'store_name' => 'Toko Meta Tidak Terdaftar',
+        'owner_name' => 'Dina',
+        'phone' => '+6280099988877',
+        'channel' => BuyerChannel::WHATSAPP,
+        'last_inbound_at' => now()->subMinutes(10),
+    ]);
+
+    $order = createPendingOrder($waBuyer, $indomie, 5, 5, 116000);
+    $approved = $fulfillment->approveOrder($order, $manager);
+
+    $outbound = WaMessage::query()
+        ->where('sales_order_id', $approved->id)
+        ->latest('id')
+        ->firstOrFail();
+
+    expect($approved->status)->toBe(OrderStatus::AWAITING_PAYMENT)
+        ->and($outbound->status)->toBe(MessageStatus::FALLBACK)
+        ->and($outbound->error)->toContain('131030');
 });

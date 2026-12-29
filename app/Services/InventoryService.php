@@ -26,7 +26,7 @@ class InventoryService
      * @param  array<int, array{product_id: int, qty: int}>  $items
      * @return array<int, array{product_id: int, sku: string, name: string, on_hand: int, reserved: int, available: int, requested_qty: int, fulfillable_qty: int, shortfall_qty: int}>
      */
-    public function checkAvailability(array $items): array
+    public function checkAvailability(array $items, ?int $excludeSalesOrderId = null): array
     {
         $productIds = array_values(array_unique(array_map(
             fn (array $item): int => $item['product_id'],
@@ -35,7 +35,15 @@ class InventoryService
 
         $products = Product::query()
             ->withSum(
-                ['activeReservations as active_reserved_qty' => fn ($query) => $query->where('status', ReservationStatus::ACTIVE)],
+                ['activeReservations as active_reserved_qty' => fn ($query) => $query
+                    ->where('status', ReservationStatus::ACTIVE)
+                    ->when(
+                        $excludeSalesOrderId !== null,
+                        fn ($q) => $q->whereDoesntHave(
+                            'salesOrderItem',
+                            fn ($itemQuery) => $itemQuery->where('sales_order_id', $excludeSalesOrderId),
+                        ),
+                    )],
                 'qty',
             )
             ->whereIn('id', $productIds)

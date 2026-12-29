@@ -311,7 +311,7 @@ class FulfillmentToolRegistry
                         $validItems,
                     );
 
-                    $availability = $this->inventory->checkAvailability($normalized);
+                    $availability = $this->inventory->checkAvailability($normalized, $ctx->order->id);
                     $partialCount = 0;
                     $outCount = 0;
 
@@ -552,9 +552,8 @@ class FulfillmentToolRegistry
                         }
                     }
 
-                    $preparedItems = [];
-                    $mappedProductIds = [];
-                    $totalAmount = 0;
+                    $resolvedRows = [];
+                    $uniqueProductIds = [];
 
                     foreach ($rawItems as $idx => $entry) {
                         $rawName = trim($entry['raw_name']);
@@ -596,6 +595,48 @@ class FulfillmentToolRegistry
                             }
                         }
 
+                        if ($productId !== null) {
+                            $uniqueProductIds[$productId] = $productId;
+                        }
+
+                        $resolvedRows[$idx] = [
+                            'raw_name' => $rawName,
+                            'raw_unit' => $rawUnit,
+                            'requested_qty' => $requestedQty,
+                            'product_id' => $productId,
+                            'match_score' => $matchScore,
+                            'match_candidates' => $matchCandidates,
+                            'adjust_reason' => $adjustReason,
+                        ];
+                    }
+
+                    $productsById = $uniqueProductIds !== []
+                        ? Product::query()->with('priceTiers')->whereIn('id', array_values($uniqueProductIds))->get()->keyBy('id')
+                        : collect();
+
+                    $stockLines = [];
+                    $stockRowIndices = [];
+                    foreach ($resolvedRows as $idx => $row) {
+                        if ($row['product_id'] !== null && $productsById->get($row['product_id']) instanceof Product) {
+                            $stockLines[] = ['product_id' => $row['product_id'], 'qty' => $row['requested_qty']];
+                            $stockRowIndices[] = $idx;
+                        }
+                    }
+
+                    $stockResultsByIdx = [];
+                    if ($stockLines !== []) {
+                        $batchStock = $this->inventory->checkAvailability($stockLines, $ctx->order->id);
+                        foreach ($batchStock as $pos => $stockResult) {
+                            $stockResultsByIdx[$stockRowIndices[$pos]] = $stockResult;
+                        }
+                    }
+
+                    $preparedItems = [];
+                    $mappedProductIds = [];
+                    $totalAmount = 0;
+
+                    foreach ($resolvedRows as $idx => $row) {
+                        $productId = $row['product_id'];
                         $fulfillableQty = 0;
                         $backorderQty = 0;
                         $unitPrice = 0;
@@ -603,12 +644,10 @@ class FulfillmentToolRegistry
                         $subtotal = 0;
 
                         if ($productId !== null) {
-                            $product = Product::query()->with('priceTiers')->find($productId);
-                            if ($product instanceof Product) {
+                            $product = $productsById->get($productId);
+                            if ($product instanceof Product && isset($stockResultsByIdx[$idx])) {
                                 $mappedProductIds[] = $product->id;
-                                $stockCheck = $this->inventory->checkAvailability([
-                                    ['product_id' => $product->id, 'qty' => $requestedQty],
-                                ])[0];
+                                $stockCheck = $stockResultsByIdx[$idx];
 
                                 $fulfillableQty = $stockCheck['fulfillable_qty'];
                                 $backorderQty = $stockCheck['shortfall_qty'];
@@ -624,7 +663,7 @@ class FulfillmentToolRegistry
                                 $priceCalc = $this->pricing->calculateItemPrice(
                                     $product,
                                     $fulfillableQty,
-                                    $requestedQty,
+                                    $row['requested_qty'],
                                     $lockedPrice,
                                 );
 
@@ -637,17 +676,17 @@ class FulfillmentToolRegistry
 
                         $preparedItems[] = [
                             'product_id' => $productId,
-                            'raw_name' => $rawName,
-                            'raw_unit' => $rawUnit,
-                            'requested_qty' => $requestedQty,
+                            'raw_name' => $row['raw_name'],
+                            'raw_unit' => $row['raw_unit'],
+                            'requested_qty' => $row['requested_qty'],
                             'fulfillable_qty' => $fulfillableQty,
                             'backorder_qty' => $backorderQty,
                             'unit_price' => $unitPrice,
                             'price_locked' => $priceLocked,
                             'subtotal' => $subtotal,
-                            'match_score' => $matchScore,
-                            'match_candidates' => $matchCandidates,
-                            'adjust_reason' => $adjustReason,
+                            'match_score' => $row['match_score'],
+                            'match_candidates' => $row['match_candidates'],
+                            'adjust_reason' => $row['adjust_reason'],
                         ];
                     }
 
@@ -712,18 +751,21 @@ class FulfillmentToolRegistry
 
                     $ctx->order = $savedOrder;
 
+                    $afterStep = null;
                     if ($hasBlocking) {
                         $ctx->needsReview = true;
-                        $this->steps->record(
-                            $savedOrder,
-                            AgentStepKind::HUMAN_GATE,
-                            AgentStepStatus::WAITING,
-                            agentRunId: $ctx->run->id,
-                            toolName: 'admin_review',
-                            toolTier: ToolTier::DRAFT,
-                            outputSummary: 'Menunggu Tinjauan Admin (NEEDS_REVIEW): '.implode(', ', $uniqueFlags),
-                            outputJson: ['flags' => $uniqueFlags],
-                        );
+                        $afterStep = function () use ($savedOrder, $ctx, $uniqueFlags): void {
+                            $this->steps->record(
+                                $savedOrder,
+                                AgentStepKind::HUMAN_GATE,
+                                AgentStepStatus::WAITING,
+                                agentRunId: $ctx->run->id,
+                                toolName: 'admin_review',
+                                toolTier: ToolTier::DRAFT,
+                                outputSummary: 'Menunggu Tinjauan Admin (NEEDS_REVIEW): '.implode(', ', $uniqueFlags),
+                                outputJson: ['flags' => $uniqueFlags],
+                            );
+                        };
                     }
 
                     $flagText = $uniqueFlags !== [] ? ' | Flag: '.implode(', ', $uniqueFlags) : '';
@@ -740,6 +782,7 @@ class FulfillmentToolRegistry
                             'flags' => $uniqueFlags,
                             'has_blocking_flags' => $hasBlocking,
                         ],
+                        'after_step' => $afterStep,
                     ];
                 },
             ));
@@ -811,12 +854,13 @@ class FulfillmentToolRegistry
                         ];
                     }
 
-                    $result = $this->sendConfirmationForOrder($order, $ctx);
+                    $confirmation = $this->sendConfirmationForOrder($order, $ctx);
 
                     return [
                         'ok' => true,
-                        'summary' => "Konfirmasi terkirim ke {$order->buyer->store_name} ({$result['delivery_status']}).",
-                        'data' => $result,
+                        'summary' => "Konfirmasi terkirim ke {$order->buyer->store_name} ({$confirmation['data']['delivery_status']}).",
+                        'data' => $confirmation['data'],
+                        'after_step' => $confirmation['after_step'],
                     ];
                 },
             ));
@@ -983,7 +1027,28 @@ class FulfillmentToolRegistry
                             }
                         }
 
-                        $so->load('items.product');
+                        $so->load('items.product.priceTiers');
+                        if ($so->items->isEmpty()) {
+                            throw new \DomainException('Tidak dapat menghapus seluruh item melalui revisi. Gunakan record_buyer_decision dengan keputusan CANCEL_ALL untuk membatalkan pesanan.');
+                        }
+
+                        // Release old reservations first so revised quantities do not collide with this order's own hold.
+                        $this->inventory->releaseReservations($so);
+
+                        $checkLines = [];
+                        foreach ($so->items as $item) {
+                            if ($item->product_id !== null && $item->product instanceof Product) {
+                                $checkLines[] = ['product_id' => $item->product_id, 'qty' => $item->requested_qty];
+                            }
+                        }
+
+                        $availabilityByProduct = [];
+                        if ($checkLines !== []) {
+                            foreach ($this->inventory->checkAvailability($checkLines) as $row) {
+                                $availabilityByProduct[$row['product_id']] = $row;
+                            }
+                        }
+
                         $flags = [];
                         $total = 0;
 
@@ -992,9 +1057,7 @@ class FulfillmentToolRegistry
                                 continue;
                             }
 
-                            $availability = $this->inventory->checkAvailability([
-                                ['product_id' => $item->product_id, 'qty' => $item->requested_qty],
-                            ])[0];
+                            $availability = $availabilityByProduct[$item->product_id];
 
                             $item->fulfillable_qty = $availability['fulfillable_qty'];
                             $item->backorder_qty = $availability['shortfall_qty'];
@@ -1051,8 +1114,9 @@ class FulfillmentToolRegistry
                             'total_amount' => $revisedOrder->total_amount,
                             'status' => $revisedOrder->status->value,
                             'flags' => $revisedOrder->anomaly_flags ?? [],
-                            'confirmation' => $confirmation,
+                            'confirmation' => $confirmation['data'],
                         ],
+                        'after_step' => $confirmation['after_step'],
                     ];
                 },
             ));
@@ -1079,7 +1143,8 @@ class FulfillmentToolRegistry
             }
         }
 
-        $result = $this->sendConfirmationForOrder($order, $ctx);
+        $sent = $this->sendConfirmationForOrder($order, $ctx);
+        $data = $sent['data'];
 
         $this->steps->record(
             $order,
@@ -1089,16 +1154,18 @@ class FulfillmentToolRegistry
             toolName: 'send_order_confirmation',
             toolTier: ToolTier::DRAFT,
             inputSummary: json_encode(['sales_order_id' => $order->id], JSON_UNESCAPED_UNICODE) ?: null,
-            outputSummary: "Konfirmasi terkirim ke {$order->buyer->store_name} ({$result['delivery_status']}).",
+            outputSummary: "Konfirmasi terkirim ke {$order->buyer->store_name} ({$data['delivery_status']}).",
             inputJson: ['sales_order_id' => $order->id],
-            outputJson: $result,
+            outputJson: $data,
         );
+
+        ($sent['after_step'])();
 
         return true;
     }
 
     /**
-     * @return array{message_id: int, delivery_status: string, status: string, buttons: array<int, array{id: string, title: string}>}
+     * @return array{data: array{message_id: int, delivery_status: string, status: string, buttons: array<int, array{id: string, title: string}>}, after_step: Closure(): void}
      */
     private function sendConfirmationForOrder(SalesOrder $order, AgentRunContext $ctx): array
     {
@@ -1150,32 +1217,35 @@ class FulfillmentToolRegistry
         $ctx->order = $order;
         $ctx->confirmationSent = true;
 
-        $this->steps->record(
-            $order,
-            AgentStepKind::HUMAN_GATE,
-            AgentStepStatus::WAITING,
-            agentRunId: $ctx->run->id,
-            toolName: 'buyer_confirmation',
-            toolTier: ToolTier::DRAFT,
-            outputSummary: 'Menunggu Konfirmasi Pembeli',
-            outputJson: [
-                'wa_message_id' => $message->id,
+        return [
+            'data' => [
+                'message_id' => $message->id,
                 'delivery_status' => $message->status->value,
+                'status' => $order->status->value,
                 'buttons' => $buttons,
             ],
-        );
-
-        return [
-            'message_id' => $message->id,
-            'delivery_status' => $message->status->value,
-            'status' => $order->status->value,
-            'buttons' => $buttons,
+            'after_step' => function () use ($order, $ctx, $message, $buttons): void {
+                $this->steps->record(
+                    $order,
+                    AgentStepKind::HUMAN_GATE,
+                    AgentStepStatus::WAITING,
+                    agentRunId: $ctx->run->id,
+                    toolName: 'buyer_confirmation',
+                    toolTier: ToolTier::DRAFT,
+                    outputSummary: 'Menunggu Konfirmasi Pembeli',
+                    outputJson: [
+                        'wa_message_id' => $message->id,
+                        'delivery_status' => $message->status->value,
+                        'buttons' => $buttons,
+                    ],
+                );
+            },
         ];
     }
 
     /**
      * @param  array<string, mixed>  $input
-     * @param  Closure(): array{ok: bool, summary: string, data: mixed, error?: string}  $handler
+     * @param  Closure(): array{ok: bool, summary: string, data: mixed, error?: string, after_step?: (Closure(): void)|null}  $handler
      */
     private function runTool(
         AgentRunContext $ctx,
@@ -1205,6 +1275,10 @@ class FulfillmentToolRegistry
                 outputJson: is_array($result['data']) ? $result['data'] : ['value' => $result['data']],
                 durationMs: $durationMs,
             );
+
+            if (isset($result['after_step'])) {
+                ($result['after_step'])();
+            }
 
             return (string) json_encode([
                 'ok' => $result['ok'],

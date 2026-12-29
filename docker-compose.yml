@@ -1,0 +1,108 @@
+x-app-common: &app-common
+    image: ${APP_IMAGE:-ghcr.io/marsxynexis/bradaziq:latest}
+    build: .
+    restart: unless-stopped
+    env_file:
+        - .env
+    environment:
+        REDIS_HOST: redis
+        REVERB_HOST: reverb
+        REVERB_PORT: 8080
+        REVERB_SCHEME: http
+    networks:
+        - erp_net
+
+services:
+    caddy:
+        image: caddy:2-alpine
+        restart: unless-stopped
+        ports:
+            - '80:80'
+            - '443:443'
+            - '443:443/udp'
+        environment:
+            APP_DOMAIN: ${APP_DOMAIN:-:80}
+        volumes:
+            - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+            - public_data:/var/www/html/public:ro
+            - caddy_data:/data
+            - caddy_config:/config
+        depends_on:
+            - app
+            - reverb
+        networks:
+            - erp_net
+
+    app:
+        <<: *app-common
+        volumes:
+            - storage_data:/var/www/html/storage/app
+            - public_data:/shared-public
+        depends_on:
+            - redis
+
+    queue:
+        <<: *app-common
+        command:
+            - php
+            - artisan
+            - queue:work
+            - --queue=agent,default
+            - --sleep=3
+            - --tries=3
+            - --max-time=3600
+            - --memory=256
+        volumes:
+            - storage_data:/var/www/html/storage/app
+        depends_on:
+            - redis
+            - reverb
+
+    reverb:
+        <<: *app-common
+        command:
+            - php
+            - artisan
+            - reverb:start
+            - --host=0.0.0.0
+            - --port=8080
+        depends_on:
+            - redis
+
+    scheduler:
+        <<: *app-common
+        command:
+            - php
+            - artisan
+            - schedule:work
+        volumes:
+            - storage_data:/var/www/html/storage/app
+        depends_on:
+            - redis
+
+    redis:
+        image: redis:7-alpine
+        restart: unless-stopped
+        command:
+            - redis-server
+            - --appendonly
+            - 'yes'
+            - --maxmemory
+            - 64mb
+            - --maxmemory-policy
+            - allkeys-lru
+        volumes:
+            - redis_data:/data
+        networks:
+            - erp_net
+
+volumes:
+    storage_data:
+    public_data:
+    redis_data:
+    caddy_data:
+    caddy_config:
+
+networks:
+    erp_net:
+        driver: bridge

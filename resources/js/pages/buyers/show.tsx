@@ -48,14 +48,17 @@ export default function BuyerShow({ buyer, stats, orders }: Props) {
         <>
             <Head title={`${buyer.store_name} - Mitra Pembeli`} />
 
-            <main className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 p-4 md:p-6">
+            <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 p-4 md:p-6">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
                         <Link
                             href="/buyers"
                             className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
                         >
-                            <ArrowLeft className="size-3.5" aria-hidden="true" />
+                            <ArrowLeft
+                                className="size-3.5"
+                                aria-hidden="true"
+                            />
                             Kembali ke Mitra Pembeli
                         </Link>
                         <div className="mt-1 flex flex-wrap items-center gap-2">
@@ -244,7 +247,7 @@ export default function BuyerShow({ buyer, stats, orders }: Props) {
                         )}
                     </section>
                 </div>
-            </main>
+            </div>
         </>
     );
 }

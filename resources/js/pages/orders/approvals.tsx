@@ -41,18 +41,17 @@ export default function ApprovalsIndex({
     totalPending,
 }: Props) {
     const toggleFlagged = () => {
-        router.get(
-            '/approvals',
-            flaggedOnly ? {} : { flagged: 1 },
-            { preserveState: true, replace: true },
-        );
+        router.get('/approvals', flaggedOnly ? {} : { flagged: 1 }, {
+            preserveState: true,
+            replace: true,
+        });
     };
 
     return (
         <>
             <Head title="Antrean Persetujuan" />
 
-            <main className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 p-4 md:p-6">
+            <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 p-4 md:p-6">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
                         <h1 className="text-2xl font-bold text-foreground">
@@ -170,7 +169,7 @@ export default function ApprovalsIndex({
                         ))}
                     </ol>
                 )}
-            </main>
+            </div>
         </>
     );
 }

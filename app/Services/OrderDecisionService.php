@@ -18,6 +18,7 @@ use App\Models\SalesOrder;
 use App\Models\SalesOrderItem;
 use App\Models\User;
 use DomainException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class OrderDecisionService
@@ -33,24 +34,29 @@ class OrderDecisionService
 
     public function generateOrderCode(): string
     {
-        $datePrefix = 'SO-'.now()->format('Ymd').'-';
-        $latestCode = SalesOrder::query()
-            ->where('order_code', 'like', "{$datePrefix}%")
-            ->orderByDesc('order_code')
-            ->value('order_code');
+        /** @var string $code */
+        $code = Cache::lock('erp:order_code', 5)->block(5, function (): string {
+            $datePrefix = 'SO-'.now()->format('Ymd').'-';
+            $latestCode = SalesOrder::query()
+                ->where('order_code', 'like', "{$datePrefix}%")
+                ->orderByDesc('order_code')
+                ->value('order_code');
 
-        $seq = 1;
-        if (is_string($latestCode) && str_starts_with($latestCode, $datePrefix)) {
-            $seq = ((int) substr($latestCode, strlen($datePrefix))) + 1;
-        }
+            $seq = 1;
+            if (is_string($latestCode) && str_starts_with($latestCode, $datePrefix)) {
+                $seq = ((int) substr($latestCode, strlen($datePrefix))) + 1;
+            }
 
-        do {
-            $candidate = $datePrefix.str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
-            $exists = SalesOrder::query()->where('order_code', $candidate)->exists();
-            $seq++;
-        } while ($exists);
+            do {
+                $candidate = $datePrefix.str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+                $exists = SalesOrder::query()->where('order_code', $candidate)->exists();
+                $seq++;
+            } while ($exists);
 
-        return $candidate;
+            return $candidate;
+        });
+
+        return $code;
     }
 
     public static function normalizePhone(string $phone): string

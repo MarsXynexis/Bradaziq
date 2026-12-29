@@ -6,6 +6,7 @@ use App\Enums\BuyerChannel;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -28,10 +29,22 @@ class Buyer extends Model
         return $this->hasMany(SalesOrder::class);
     }
 
+    /** @return HasOne<SalesOrder, $this> */
+    public function latestSalesOrder(): HasOne
+    {
+        return $this->hasOne(SalesOrder::class)->latestOfMany();
+    }
+
     /** @return HasMany<WaMessage, $this> */
     public function waMessages(): HasMany
     {
         return $this->hasMany(WaMessage::class);
+    }
+
+    /** @return HasOne<WaMessage, $this> */
+    public function latestWaMessage(): HasOne
+    {
+        return $this->hasOne(WaMessage::class)->latestOfMany();
     }
 
     /** @return array<string, string> */

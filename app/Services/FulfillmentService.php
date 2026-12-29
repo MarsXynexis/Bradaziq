@@ -4,9 +4,11 @@ namespace App\Services;
 
 use App\Enums\AgentStepKind;
 use App\Enums\AgentStepStatus;
+use App\Enums\AnomalyFlag;
 use App\Enums\InvoiceStatus;
 use App\Enums\OrderStatus;
 use App\Enums\ToolTier;
+use App\Exceptions\InsufficientStockException;
 use App\Exceptions\InvalidSignatureException;
 use App\Models\DeliveryOrder;
 use App\Models\Invoice;
@@ -50,108 +52,123 @@ class FulfillmentService
         $didTransition = false;
         $invoice = null;
 
-        $lockedOrder = DB::transaction(function () use (
-            $order,
-            $manager,
-            $approvedQuantities,
-            $adjustReasons,
-            $expiryHours,
-            &$adjustmentNotes,
-            &$didTransition,
-            &$invoice,
-        ): SalesOrder {
-            $so = SalesOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
-
-            if ($so->status === OrderStatus::AWAITING_PAYMENT) {
-                $invoice = $so->invoice;
-
-                return $so;
-            }
-
-            if ($so->status !== OrderStatus::PENDING_APPROVAL) {
-                throw new DomainException("Pesanan dengan status {$so->status->value} tidak dapat disetujui.");
-            }
-
-            $so->load('items.product', 'buyer');
-            $before = [
-                'status' => $so->status->value,
-                'total_amount' => $so->total_amount,
-                'items' => $so->items->map(fn ($item): array => [
-                    'id' => $item->id,
-                    'fulfillable_qty' => $item->fulfillable_qty,
-                    'approved_qty' => $item->approved_qty,
-                ])->all(),
-            ];
-
-            foreach ($so->items as $item) {
-                $maxQty = $item->fulfillable_qty;
-                $targetQty = array_key_exists($item->id, $approvedQuantities)
-                    ? $approvedQuantities[$item->id]
-                    : $maxQty;
-
-                if ($targetQty < 0 || $targetQty > $maxQty) {
-                    throw new DomainException(
-                        "Kuantitas disetujui untuk {$item->raw_name} hanya boleh antara 0 dan {$maxQty}.",
-                    );
-                }
-
-                $reason = isset($adjustReasons[$item->id]) ? trim($adjustReasons[$item->id]) : '';
-                if ($targetQty < $maxQty && $reason === '') {
-                    throw new DomainException(
-                        "Alasan wajib diisi saat menurunkan kuantitas {$item->raw_name}.",
-                    );
-                }
-
-                $item->approved_qty = $targetQty;
-                $item->adjust_reason = $targetQty < $maxQty ? $reason : null;
-                $item->save();
-
-                if ($targetQty < $maxQty) {
-                    $label = $item->product->name ?? $item->raw_name;
-                    $adjustmentNotes[] = "{$label}: {$maxQty} -> {$targetQty} ({$reason})";
-                }
-            }
-
-            $total = $this->pricing->recalculateOrderTotal($so);
-            if ($total <= 0) {
-                throw new DomainException('Total tagihan harus lebih dari Rp0 untuk disetujui.');
-            }
-
-            $expiresAt = now()->addHours($expiryHours);
-            $this->inventory->promoteSoftToHardReservations($so, $expiresAt);
-
-            $so->status = OrderStatus::AWAITING_PAYMENT;
-            $so->approved_by = $manager->id;
-            $so->approved_at = Carbon::now();
-            $so->save();
-
-            $invoice = Invoice::create([
-                'sales_order_id' => $so->id,
-                'invoice_no' => $this->nextDocumentNumber('INV', $so),
-                'amount' => $total,
-                'status' => InvoiceStatus::UNPAID,
-                'expires_at' => $expiresAt,
-            ]);
-
-            $this->audit->log(
+        try {
+            $lockedOrder = DB::transaction(function () use (
+                $order,
                 $manager,
-                'order.approved',
-                'sales_order',
-                $so->id,
-                $before,
-                [
+                $approvedQuantities,
+                $adjustReasons,
+                $expiryHours,
+                &$adjustmentNotes,
+                &$didTransition,
+                &$invoice,
+            ): SalesOrder {
+                $so = SalesOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+                if ($so->status === OrderStatus::AWAITING_PAYMENT) {
+                    $invoice = $so->invoice;
+
+                    return $so;
+                }
+
+                if ($so->status !== OrderStatus::PENDING_APPROVAL) {
+                    throw new DomainException("Pesanan dengan status {$so->status->value} tidak dapat disetujui.");
+                }
+
+                $so->load('items.product', 'buyer');
+                $before = [
                     'status' => $so->status->value,
                     'total_amount' => $so->total_amount,
-                    'invoice_no' => $invoice->invoice_no,
-                    'adjustments' => $adjustmentNotes,
-                ],
-                $adjustmentNotes === [] ? 'Disetujui sesuai konfirmasi pembeli' : implode('; ', $adjustmentNotes),
-            );
+                    'items' => $so->items->map(fn ($item): array => [
+                        'id' => $item->id,
+                        'fulfillable_qty' => $item->fulfillable_qty,
+                        'approved_qty' => $item->approved_qty,
+                    ])->all(),
+                ];
 
-            $didTransition = true;
+                foreach ($so->items as $item) {
+                    $maxQty = $item->fulfillable_qty;
+                    $targetQty = array_key_exists($item->id, $approvedQuantities)
+                        ? $approvedQuantities[$item->id]
+                        : $maxQty;
 
-            return $so;
-        });
+                    if ($targetQty < 0 || $targetQty > $maxQty) {
+                        throw new DomainException(
+                            "Kuantitas disetujui untuk {$item->raw_name} hanya boleh antara 0 dan {$maxQty}.",
+                        );
+                    }
+
+                    $reason = isset($adjustReasons[$item->id]) ? trim($adjustReasons[$item->id]) : '';
+                    if ($targetQty < $maxQty && $reason === '') {
+                        throw new DomainException(
+                            "Alasan wajib diisi saat menurunkan kuantitas {$item->raw_name}.",
+                        );
+                    }
+
+                    $item->approved_qty = $targetQty;
+                    $item->adjust_reason = $targetQty < $maxQty ? $reason : null;
+                    $item->save();
+
+                    if ($targetQty < $maxQty) {
+                        $label = $item->product->name ?? $item->raw_name;
+                        $adjustmentNotes[] = "{$label}: {$maxQty} -> {$targetQty} ({$reason})";
+                    }
+                }
+
+                $total = $this->pricing->recalculateOrderTotal($so);
+                if ($total <= 0) {
+                    throw new DomainException('Total tagihan harus lebih dari Rp0 untuk disetujui.');
+                }
+
+                $expiresAt = now()->addHours($expiryHours);
+                $this->inventory->promoteSoftToHardReservations($so, $expiresAt);
+
+                $so->status = OrderStatus::AWAITING_PAYMENT;
+                $so->approved_by = $manager->id;
+                $so->approved_at = Carbon::now();
+                $so->save();
+
+                $invoice = Invoice::create([
+                    'sales_order_id' => $so->id,
+                    'invoice_no' => $this->nextDocumentNumber('INV', $so),
+                    'amount' => $total,
+                    'status' => InvoiceStatus::UNPAID,
+                    'expires_at' => $expiresAt,
+                ]);
+
+                $this->audit->log(
+                    $manager,
+                    'order.approved',
+                    'sales_order',
+                    $so->id,
+                    $before,
+                    [
+                        'status' => $so->status->value,
+                        'total_amount' => $so->total_amount,
+                        'invoice_no' => $invoice->invoice_no,
+                        'adjustments' => $adjustmentNotes,
+                    ],
+                    $adjustmentNotes === [] ? 'Disetujui sesuai konfirmasi pembeli' : implode('; ', $adjustmentNotes),
+                );
+
+                $didTransition = true;
+
+                return $so;
+            });
+        } catch (InsufficientStockException $e) {
+            // Re-flag outside the rolled-back transaction so Manager sees the shortage (FR-HITL-04).
+            $failedOrder = SalesOrder::query()->find($order->id);
+            if ($failedOrder instanceof SalesOrder) {
+                $flags = is_array($failedOrder->anomaly_flags) ? $failedOrder->anomaly_flags : [];
+                if (! in_array(AnomalyFlag::PARTIAL_STOCK->value, $flags, true)) {
+                    $flags[] = AnomalyFlag::PARTIAL_STOCK->value;
+                    $failedOrder->anomaly_flags = array_values($flags);
+                    $failedOrder->save();
+                }
+            }
+
+            throw $e;
+        }
 
         if (! $didTransition || ! $invoice instanceof Invoice) {
             return $lockedOrder->load('items.product', 'invoice', 'buyer');
@@ -360,9 +377,22 @@ class FulfillmentService
         $fraudStatus = (string) ($verified['fraud_status'] ?? $payload['fraud_status'] ?? '');
         $transactionId = (string) ($verified['transaction_id'] ?? $payload['transaction_id'] ?? '');
         $paymentType = isset($verified['payment_type']) ? (string) $verified['payment_type'] : (isset($payload['payment_type']) ? (string) $payload['payment_type'] : null);
-        $grossAmount = (int) round((float) ($verified['gross_amount'] ?? $payload['gross_amount'] ?? $invoice->amount));
+        $rawGrossAmount = $verified['gross_amount'] ?? $payload['gross_amount'] ?? null;
+        if ($rawGrossAmount === null || ! is_numeric($rawGrossAmount)) {
+            throw new DomainException('Nominal gross_amount Midtrans tidak valid.');
+        }
+
+        $grossAmount = (int) round((float) $rawGrossAmount);
+        $currency = strtoupper((string) ($verified['currency'] ?? $payload['currency'] ?? 'IDR'));
+        if ($currency !== 'IDR') {
+            throw new DomainException("Mata uang pembayaran Midtrans ({$currency}) tidak sesuai (wajib IDR).");
+        }
 
         if ($status === 'settlement' || ($status === 'capture' && $fraudStatus === 'accept')) {
+            if ($grossAmount !== $invoice->amount) {
+                throw new DomainException("Nominal pembayaran Midtrans (Rp{$grossAmount}) tidak sesuai tagihan invoice (Rp{$invoice->amount}).");
+            }
+
             return $this->settleInvoicePayment(
                 $invoice,
                 $transactionId !== '' ? $transactionId : "MID-{$invoice->invoice_no}",

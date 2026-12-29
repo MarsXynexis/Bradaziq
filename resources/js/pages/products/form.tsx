@@ -76,14 +76,17 @@ export default function ProductForm({ product }: Props) {
         <>
             <Head title={isEdit ? `Ubah ${product.name}` : 'Tambah Produk'} />
 
-            <main className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:p-6">
+            <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 p-4 md:p-6">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
                         <Link
                             href="/products"
                             className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
                         >
-                            <ArrowLeft className="size-3.5" aria-hidden="true" />
+                            <ArrowLeft
+                                className="size-3.5"
+                                aria-hidden="true"
+                            />
                             Kembali ke Daftar Produk
                         </Link>
                         <h1 className="mt-1 text-2xl font-bold text-foreground">
@@ -401,7 +404,7 @@ export default function ProductForm({ product }: Props) {
                         </Button>
                     </div>
                 </form>
-            </main>
+            </div>
         </>
     );
 }
