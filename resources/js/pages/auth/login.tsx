@@ -117,7 +117,7 @@ export default function Login({ status, canResetPassword }: Props) {
                                     htmlFor="remember"
                                     className="text-sm font-normal text-foreground"
                                 >
-                                    Ingat sesi saya selama 7 hari
+                                    Ingat sesi saya di perangkat ini
                                 </Label>
                             </div>
 

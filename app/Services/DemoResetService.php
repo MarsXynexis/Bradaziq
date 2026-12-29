@@ -22,10 +22,12 @@ use App\Models\User;
 use App\Models\WaMessage;
 use Database\Seeders\DemoDataSeeder;
 use DomainException;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 class DemoResetService
 {
@@ -96,6 +98,21 @@ class DemoResetService
 
             Storage::disk('local')->deleteDirectory('documents');
             Storage::disk('local')->deleteDirectory('po');
+
+            if (config('queue.default') === 'redis') {
+                foreach (['agent', 'default'] as $queueName) {
+                    try {
+                        Artisan::call('queue:clear', [
+                            'connection' => 'redis',
+                            '--queue' => $queueName,
+                            '--force' => true,
+                        ]);
+                    } catch (Throwable) {
+                        // Ignore Redis flush failures during reset if broker is unreachable.
+                    }
+                }
+            }
+
             Cache::put(self::COOLDOWN_CACHE_KEY, time(), self::COOLDOWN_SECONDS * 2);
         });
 

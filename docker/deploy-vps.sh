@@ -41,14 +41,14 @@ cat <<'EOF'
 
 Bootstrap VPS selesai. Lanjutkan 3 perintah berikut di folder /opt/nusasupply:
 
-1. Siapkan .env produksi (isi APP_DOMAIN, APP_URL, DB_URL Neon, GEMINI_API_KEY, REVERB_*):
+1. Siapkan .env produksi dan generate APP_KEY langsung di host (isi APP_DOMAIN, APP_URL, DB_URL Neon, GEMINI_API_KEY, REVERB_*):
    cd /opt/nusasupply && cp .env.example .env && nano .env
+   sed -i "s|^APP_KEY=.*|APP_KEY=base64:$(openssl rand -base64 32)|" .env
 
 2. Tarik image pre-built dari GHCR dan jalankan seluruh container:
    docker compose pull && docker compose up -d
 
-3. Generate APP_KEY (sekali di awal), migrasi DB, dan seed data demo:
-   docker compose exec app php artisan key:generate --force
+3. Jalankan migrasi DB dan seed data demo:
    docker compose exec app php artisan migrate --force
    docker compose exec app php artisan db:seed --class=DemoDataSeeder --force
 EOF

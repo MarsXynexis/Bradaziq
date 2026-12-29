@@ -46,9 +46,10 @@ class SalesOrderController extends Controller
             ->latest('id');
 
         if ($search !== '') {
-            $query->where(function ($q) use ($search): void {
-                $q->where('order_code', 'like', "%{$search}%")
-                    ->orWhereHas('buyer', fn ($bq) => $bq->where('store_name', 'like', "%{$search}%"));
+            $like = '%'.mb_strtolower($search).'%';
+            $query->where(function ($q) use ($like): void {
+                $q->whereRaw('LOWER(order_code) LIKE ?', [$like])
+                    ->orWhereHas('buyer', fn ($bq) => $bq->whereRaw('LOWER(store_name) LIKE ?', [$like]));
             });
         }
 

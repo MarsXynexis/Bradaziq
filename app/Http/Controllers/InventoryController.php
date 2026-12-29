@@ -39,9 +39,10 @@ class InventoryController extends Controller
             ->orderBy('name');
 
         if ($search !== '') {
-            $productsQuery->where(function ($q) use ($search): void {
-                $q->where('sku', 'like', "%{$search}%")
-                    ->orWhere('name', 'like', "%{$search}%");
+            $like = '%'.mb_strtolower($search).'%';
+            $productsQuery->where(function ($q) use ($like): void {
+                $q->whereRaw('LOWER(sku) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(name) LIKE ?', [$like]);
             });
         }
 

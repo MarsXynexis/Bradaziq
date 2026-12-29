@@ -23,9 +23,11 @@ let isConnected = false;
 function extractText(message) {
     if (!message) return '';
     if (message.conversation) return message.conversation;
-    if (message.extendedTextMessage?.text) return message.extendedTextMessage.text;
+    if (message.extendedTextMessage?.text)
+        return message.extendedTextMessage.text;
     if (message.imageMessage?.caption) return message.imageMessage.caption;
-    if (message.documentMessage?.caption) return message.documentMessage.caption;
+    if (message.documentMessage?.caption)
+        return message.documentMessage.caption;
     if (message.ephemeralMessage?.message) {
         return extractText(message.ephemeralMessage.message);
     }
@@ -64,8 +66,13 @@ async function extractPhoneNumber(key) {
             return lidToPhone.get(remoteJid);
         }
         try {
-            const mapped = await sock?.signalRepository?.lidMapping?.getPNForLID(remoteJid);
-            const pn = normalizePhoneFromJid(mapped) || String(mapped || '').replace(/\D+/g, '');
+            const mapped =
+                await sock?.signalRepository?.lidMapping?.getPNForLID(
+                    remoteJid,
+                );
+            const pn =
+                normalizePhoneFromJid(mapped) ||
+                String(mapped || '').replace(/\D+/g, '');
             if (pn) {
                 lidToPhone.set(remoteJid, pn);
                 return pn;
@@ -91,7 +98,9 @@ async function forwardToLaravel(payload) {
         });
 
         const text = await res.text();
-        console.log(`[IN -> Laravel] ${payload.from}: "${payload.text}" => HTTP ${res.status} ${text}`);
+        console.log(
+            `[IN -> Laravel] ${payload.from}: "${payload.text}" => HTTP ${res.status} ${text}`,
+        );
     } catch (err) {
         console.error('[IN -> Laravel] Gagal meneruskan pesan:', err.message);
     }
@@ -113,7 +122,9 @@ async function startWhatsApp() {
 
     sock.ev.on('contacts.upsert', (contacts) => {
         for (const c of contacts) {
-            const pn = normalizePhoneFromJid(c.id) || normalizePhoneFromJid(c.phoneNumber);
+            const pn =
+                normalizePhoneFromJid(c.id) ||
+                normalizePhoneFromJid(c.phoneNumber);
             if (c.lid && pn) {
                 lidToPhone.set(c.lid, pn);
             }
@@ -133,25 +144,33 @@ async function startWhatsApp() {
         const { connection, lastDisconnect, qr } = update;
 
         if (qr) {
-            console.log('\nScan QR Code ini di WhatsApp (Perangkat Tertaut / Linked Devices):\n');
+            console.log(
+                '\nScan QR Code ini di WhatsApp (Perangkat Tertaut / Linked Devices):\n',
+            );
             qrcode.generate(qr, { small: true });
         }
 
         if (connection === 'open') {
             isConnected = true;
-            console.log(`\n[Baileys] Terhubung ke WhatsApp sebagai ${sock.user?.id || 'unknown'}\n`);
+            console.log(
+                `\n[Baileys] Terhubung ke WhatsApp sebagai ${sock.user?.id || 'unknown'}\n`,
+            );
         }
 
         if (connection === 'close') {
             isConnected = false;
             const statusCode = lastDisconnect?.error?.output?.statusCode;
             const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
-            console.log(`[Baileys] Koneksi terputus (code=${statusCode}). Reconnect=${shouldReconnect}`);
+            console.log(
+                `[Baileys] Koneksi terputus (code=${statusCode}). Reconnect=${shouldReconnect}`,
+            );
 
             if (shouldReconnect) {
                 setTimeout(startWhatsApp, 3000);
             } else {
-                console.log('[Baileys] Sesi logged out. Hapus folder wa-gateway/auth_info lalu jalankan ulang untuk scan QR baru.');
+                console.log(
+                    '[Baileys] Sesi logged out. Hapus folder wa-gateway/auth_info lalu jalankan ulang untuk scan QR baru.',
+                );
             }
         }
     });
@@ -163,14 +182,18 @@ async function startWhatsApp() {
             if (!msg.message || msg.key.fromMe) continue;
 
             const remoteJid = msg.key.remoteJid || '';
-            if (remoteJid === 'status@broadcast' || remoteJid.endsWith('@g.us')) continue;
+            if (remoteJid === 'status@broadcast' || remoteJid.endsWith('@g.us'))
+                continue;
 
             const text = extractText(msg.message).trim();
             if (!text) continue;
 
             const from = await extractPhoneNumber(msg.key);
             if (!from) {
-                console.log('[Baileys] Abaikan pesan tanpa nomor HP. key=', JSON.stringify(msg.key));
+                console.log(
+                    '[Baileys] Abaikan pesan tanpa nomor HP. key=',
+                    JSON.stringify(msg.key),
+                );
                 continue;
             }
 
@@ -230,7 +253,12 @@ const server = http.createServer(async (req, res) => {
 
         if (!sock || !isConnected) {
             res.writeHead(503);
-            res.end(JSON.stringify({ ok: false, error: 'WhatsApp belum terhubung. Scan QR di terminal wa-gateway.' }));
+            res.end(
+                JSON.stringify({
+                    ok: false,
+                    error: 'WhatsApp belum terhubung. Scan QR di terminal wa-gateway.',
+                }),
+            );
             return;
         }
 
@@ -241,13 +269,20 @@ const server = http.createServer(async (req, res) => {
 
             if (!digits || !text) {
                 res.writeHead(422);
-                res.end(JSON.stringify({ ok: false, error: 'Field to dan text wajib diisi.' }));
+                res.end(
+                    JSON.stringify({
+                        ok: false,
+                        error: 'Field to dan text wajib diisi.',
+                    }),
+                );
                 return;
             }
 
             const jid = `${digits}@s.whatsapp.net`;
             const sent = await sock.sendMessage(jid, { text });
-            console.log(`[Laravel -> OUT] ${digits}: terkirim (id=${sent?.key?.id || '-'})`);
+            console.log(
+                `[Laravel -> OUT] ${digits}: terkirim (id=${sent?.key?.id || '-'})`,
+            );
 
             res.writeHead(200);
             res.end(JSON.stringify({ ok: true, id: sent?.key?.id || null }));
@@ -264,7 +299,9 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, '127.0.0.1', () => {
-    console.log(`[Baileys Gateway] HTTP server aktif di http://127.0.0.1:${PORT}`);
+    console.log(
+        `[Baileys Gateway] HTTP server aktif di http://127.0.0.1:${PORT}`,
+    );
     console.log(`[Baileys Gateway] Webhook Laravel: ${LARAVEL_WEBHOOK_URL}`);
     startWhatsApp().catch((err) => {
         console.error('[Baileys] Gagal inisialisasi:', err);

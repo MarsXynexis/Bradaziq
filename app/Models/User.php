@@ -47,6 +47,12 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return $this->role === UserRole::ADMIN;
     }
 
+    public function isProtectedDemoAccount(): bool
+    {
+        return (bool) config('erp.demo_mode')
+            && str_ends_with(strtolower($this->email), '@bradaziq.test');
+    }
+
     /** @return HasMany<AuditLog, $this> */
     public function auditLogs(): HasMany
     {

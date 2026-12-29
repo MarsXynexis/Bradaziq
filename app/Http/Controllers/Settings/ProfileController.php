@@ -30,6 +30,12 @@ class ProfileController extends Controller
      */
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
+        abort_if(
+            $request->user()?->isProtectedDemoAccount() === true,
+            403,
+            'Akun demo tidak dapat diubah atau dihapus saat mode demo aktif.',
+        );
+
         $request->user()->fill($request->validated());
 
         if ($request->user()->isDirty('email')) {
@@ -48,6 +54,12 @@ class ProfileController extends Controller
      */
     public function destroy(ProfileDeleteRequest $request): RedirectResponse
     {
+        abort_if(
+            $request->user()?->isProtectedDemoAccount() === true,
+            403,
+            'Akun demo tidak dapat diubah atau dihapus saat mode demo aktif.',
+        );
+
         $user = $request->user();
 
         Auth::logout();

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -19,19 +20,7 @@ class AuditLogController extends Controller
         $action = trim((string) $request->query('action', ''));
 
         $query = AuditLog::query()->with('user:id,name,email,role')->latest('id');
-
-        if ($search !== '') {
-            $query->where(function ($q) use ($search): void {
-                $q->where('action', 'like', "%{$search}%")
-                    ->orWhere('entity_type', 'like', "%{$search}%")
-                    ->orWhere('reason', 'like', "%{$search}%")
-                    ->orWhereHas('user', fn ($uq) => $uq->where('name', 'like', "%{$search}%"));
-            });
-        }
-
-        if ($action !== '') {
-            $query->where('action', $action);
-        }
+        $this->applyFilters($query, $search, $action);
 
         $logs = $query->paginate(20)->withQueryString()->through(fn (AuditLog $log): array => [
             'id' => $log->id,
@@ -66,18 +55,7 @@ class AuditLogController extends Controller
         $action = trim((string) $request->query('action', ''));
 
         $query = AuditLog::query()->with('user:id,name,role')->latest('id');
-
-        if ($search !== '') {
-            $query->where(function ($q) use ($search): void {
-                $q->where('action', 'like', "%{$search}%")
-                    ->orWhere('entity_type', 'like', "%{$search}%")
-                    ->orWhere('reason', 'like', "%{$search}%");
-            });
-        }
-
-        if ($action !== '') {
-            $query->where('action', $action);
-        }
+        $this->applyFilters($query, $search, $action);
 
         $filename = 'audit-log-'.now()->format('Ymd-His').'.csv';
 
@@ -108,5 +86,25 @@ class AuditLogController extends Controller
         }, $filename, [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
+    }
+
+    /**
+     * @param  Builder<AuditLog>  $query
+     */
+    private function applyFilters(Builder $query, string $search, string $action): void
+    {
+        if ($search !== '') {
+            $like = '%'.mb_strtolower($search).'%';
+            $query->where(function (Builder $q) use ($like): void {
+                $q->whereRaw('LOWER(action) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(entity_type) LIKE ?', [$like])
+                    ->orWhereRaw("LOWER(COALESCE(reason, '')) LIKE ?", [$like])
+                    ->orWhereHas('user', fn (Builder $uq) => $uq->whereRaw('LOWER(name) LIKE ?', [$like]));
+            });
+        }
+
+        if ($action !== '') {
+            $query->where('action', $action);
+        }
     }
 }

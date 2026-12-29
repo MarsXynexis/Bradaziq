@@ -175,13 +175,13 @@ Arsitektur produksi dikemas untuk VPS Linux Ubuntu 24.04 (minimal 1 vCPU, 2 GB R
 curl -fsSL https://raw.githubusercontent.com/MarsXynexis/Bradaziq/main/docker/deploy-vps.sh | bash
 ```
 
-3. Salin `.env.example` menjadi `/opt/nusasupply/.env`, lalu isi `APP_ENV=production`, `APP_DEBUG=false`, `APP_DOMAIN=nusasupply.duckdns.org`, `APP_URL=https://nusasupply.duckdns.org`, `DB_URL` Neon, `GEMINI_API_KEY`, dan kredensial `REVERB_*` (Caddy otomatis menerbitkan SSL Let's Encrypt dan mem-proxy `/app` & `/apps` ke Reverb).
-4. Tarik image dan jalankan seluruh layanan (`caddy`, `app`, `queue`, `reverb`, `scheduler`, `redis`):
+3. Salin `.env.example` menjadi `/opt/nusasupply/.env`, lalu isi `APP_ENV=production`, `APP_DEBUG=false`, `APP_DOMAIN=bradaziq.retech.my.id`, `APP_URL=https://bradaziq.retech.my.id`, `REVERB_ALLOWED_ORIGINS=bradaziq.retech.my.id`, `DB_URL` Neon, `GEMINI_API_KEY`, dan kredensial `REVERB_*` (Caddy otomatis menerbitkan SSL Let's Encrypt dan mem-proxy `/app` & `/apps` ke Reverb).
+4. Generate `APP_KEY` langsung di `.env` host (karena `docker-compose.yml` memakai `env_file`, bukan bind-mount), tarik image, jalankan layanan, lalu migrasi dan seed:
 
 ```bash
 cd /opt/nusasupply
+sed -i "s|^APP_KEY=.*|APP_KEY=base64:$(openssl rand -base64 32)|" .env
 docker compose pull && docker compose up -d
-docker compose exec app php artisan key:generate --force
 docker compose exec app php artisan migrate --force
 docker compose exec app php artisan db:seed --class=DemoDataSeeder --force
 ```

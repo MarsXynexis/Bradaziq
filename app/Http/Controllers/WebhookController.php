@@ -65,13 +65,20 @@ class WebhookController extends Controller
 
                     if (isset($message['interactive']['button_reply']) && is_array($message['interactive']['button_reply'])) {
                         $buttonPayload = isset($message['interactive']['button_reply']['id'])
-                            ? (string) $message['interactive']['button_reply']['id']
+                            ? trim((string) $message['interactive']['button_reply']['id'])
                             : null;
                         $text = isset($message['interactive']['button_reply']['title'])
-                            ? (string) $message['interactive']['button_reply']['title']
+                            ? trim((string) $message['interactive']['button_reply']['title'])
                             : null;
                     } elseif (isset($message['text']['body'])) {
-                        $text = (string) $message['text']['body'];
+                        $text = trim((string) $message['text']['body']);
+                    }
+
+                    $text = $text !== '' ? $text : null;
+                    $buttonPayload = $buttonPayload !== '' ? $buttonPayload : null;
+
+                    if ($text === null && $buttonPayload === null) {
+                        continue;
                     }
 
                     $router->handleInbound(

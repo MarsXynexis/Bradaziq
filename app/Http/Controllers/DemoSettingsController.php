@@ -80,19 +80,39 @@ class DemoSettingsController extends Controller
 
         $geminiKey = trim((string) config('services.gemini.api_key', ''));
         $geminiModel = (string) config('services.gemini.model', 'gemini-3.5-flash-lite');
-        $reverbHost = trim((string) config('reverb.servers.reverb.host', ''));
         $broadcastDriver = (string) config('broadcasting.default', 'null');
         $midtransKey = trim((string) config('services.midtrans.server_key', ''));
+        $waProvider = strtolower((string) config('services.wa_provider', 'meta'));
+        $baileysUrl = trim((string) config('services.baileys.url', ''));
+        $baileysSecret = trim((string) config('services.baileys.secret', ''));
         $metaToken = trim((string) config('services.meta_wa.token', ''));
         $metaPhoneId = trim((string) config('services.meta_wa.phone_number_id', ''));
+
+        $waIntegration = $waProvider === 'baileys'
+            ? [
+                'key' => 'whatsapp',
+                'label' => 'WhatsApp Gateway (Baileys)',
+                'ready' => $baileysUrl !== '' && $baileysSecret !== '',
+                'status_label' => $baileysUrl !== '' && $baileysSecret !== '' ? 'Terkonfigurasi' : 'Mode Simulator',
+                'detail' => $baileysUrl !== '' ? "Gateway: {$baileysUrl}" : 'BAILEYS_GATEWAY_URL kosong',
+            ]
+            : [
+                'key' => 'meta_wa',
+                'label' => 'Meta WhatsApp Cloud API',
+                'ready' => $metaToken !== '' && $metaPhoneId !== '',
+                'status_label' => $metaToken !== '' && $metaPhoneId !== '' ? 'Terkonfigurasi' : 'Mode Simulator',
+                'detail' => $metaToken !== '' && $metaPhoneId !== ''
+                    ? 'Kunci Cloud API terisi (belum diping aktif)'
+                    : 'Pesan keluar dicatat sebagai FALLBACK / Simulator',
+            ];
 
         return [
             [
                 'key' => 'gemini',
                 'label' => 'Gemini API',
                 'ready' => $geminiKey !== '',
-                'status_label' => $geminiKey !== '' ? 'Siap' : 'Belum Diatur',
-                'detail' => $geminiKey !== '' ? "Model aktif: {$geminiModel}" : 'GEMINI_API_KEY kosong',
+                'status_label' => $geminiKey !== '' ? 'Terkonfigurasi' : 'Belum Diatur',
+                'detail' => $geminiKey !== '' ? "Model aktif: {$geminiModel} (belum diping aktif)" : 'GEMINI_API_KEY kosong',
             ],
             [
                 'key' => 'database',
@@ -104,7 +124,7 @@ class DemoSettingsController extends Controller
             [
                 'key' => 'reverb',
                 'label' => 'Laravel Reverb (WebSocket)',
-                'ready' => $broadcastDriver === 'reverb' || $reverbHost !== '',
+                'ready' => $broadcastDriver === 'reverb',
                 'status_label' => $broadcastDriver === 'reverb' ? 'Aktif' : 'Mode Log/Null',
                 'detail' => "Driver siaran: {$broadcastDriver}",
             ],
@@ -112,20 +132,12 @@ class DemoSettingsController extends Controller
                 'key' => 'midtrans',
                 'label' => 'Midtrans Snap Sandbox',
                 'ready' => $midtransKey !== '',
-                'status_label' => $midtransKey !== '' ? 'Siap' : 'Mode Demo Fallback',
+                'status_label' => $midtransKey !== '' ? 'Terkonfigurasi' : 'Mode Demo Fallback',
                 'detail' => $midtransKey !== ''
-                    ? ((bool) config('services.midtrans.is_production') ? 'Produksi' : 'Sandbox')
+                    ? ((bool) config('services.midtrans.is_production') ? 'Produksi (belum diping aktif)' : 'Sandbox (belum diping aktif)')
                     : 'Gunakan tombol Simulasikan Pembayaran Lunas',
             ],
-            [
-                'key' => 'meta_wa',
-                'label' => 'Meta WhatsApp Cloud API',
-                'ready' => $metaToken !== '' && $metaPhoneId !== '',
-                'status_label' => $metaToken !== '' && $metaPhoneId !== '' ? 'Siap' : 'Mode Simulator',
-                'detail' => $metaToken !== '' && $metaPhoneId !== ''
-                    ? 'Cloud API dikonfigurasi'
-                    : 'Pesan keluar dicatat sebagai FALLBACK / Simulator',
-            ],
+            $waIntegration,
         ];
     }
 }

@@ -99,6 +99,31 @@ class FulfillmentAgentOrchestrator
                 $run->output_tokens = $response->usage->completionTokens + $context->extraOutputTokens;
                 $run->summary = $summary !== '' ? $summary : null;
                 $run->finished_at = Carbon::now();
+
+                if ($trigger !== AgentTrigger::BUYER_REPLY && $order->status === OrderStatus::PROCESSING) {
+                    $errorMessage = 'Agen selesai tanpa menyimpan draf pesanan. Silakan jalankan ulang agen.';
+                    $order->status = OrderStatus::AGENT_FAILED;
+                    $order->agent_summary = $summary !== '' ? $summary : null;
+                    $order->save();
+
+                    $run->status = AgentRunStatus::FAILED;
+                    $run->error = $errorMessage;
+                    $run->save();
+
+                    $this->steps->record(
+                        $order,
+                        AgentStepKind::ERROR,
+                        AgentStepStatus::FAILED,
+                        agentRunId: $run->id,
+                        toolName: 'incomplete_run_guard',
+                        toolTier: ToolTier::READ,
+                        outputSummary: $errorMessage,
+                        outputJson: ['error' => $errorMessage],
+                    );
+
+                    return $run;
+                }
+
                 $run->status = in_array($order->status, [
                     OrderStatus::AWAITING_BUYER,
                     OrderStatus::NEEDS_REVIEW,

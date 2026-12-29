@@ -12,6 +12,7 @@ use App\Models\SalesOrder;
 use App\Models\SalesOrderItem;
 use App\Models\User;
 use App\Services\Agent\FulfillmentAgentOrchestrator;
+use App\Services\FulfillmentService;
 use App\Services\InventoryService;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Http\UploadedFile;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
+use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
     $this->seed(DemoDataSeeder::class);
@@ -393,4 +395,189 @@ test('signed PDF download works behind HTTPS reverse proxy headers', function ()
         URL::forceRootUrl(null);
         URL::forceScheme(null);
     }
+});
+
+test('search is case-insensitive across all ERP lists and audit log CSV filters by actor name', function () {
+    $manager = User::query()->where('email', 'manager@bradaziq.test')->firstOrFail();
+    $buyer = Buyer::query()->where('store_name', 'Toko Sumber Rejeki')->firstOrFail();
+
+    SalesOrder::create([
+        'order_code' => 'SO-CASE-9001',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::SIMULATOR,
+        'status' => OrderStatus::PENDING_APPROVAL,
+        'revision' => 1,
+        'total_amount' => 100000,
+    ]);
+
+    AuditLog::create([
+        'user_id' => $manager->id,
+        'action' => 'order.approved',
+        'entity_type' => 'sales_order',
+        'entity_id' => 1,
+        'reason' => 'Disetujui Manajer',
+    ]);
+
+    $this->actingAs($manager);
+
+    $this->get('/orders?q=so-case')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->has('orders.data', 1));
+
+    $this->get('/orders?q=sumber%20rejeki')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('orders.data.0.order_code', 'SO-CASE-9001')
+            ->where('orders.data.0.buyer_name', 'Toko Sumber Rejeki'));
+
+    $this->get('/products?q=indomie')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('products.data.0.sku', 'IND-GRG-40'));
+
+    $this->get('/inventory?q=ind-grg')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('products.0.sku', 'IND-GRG-40'));
+
+    $this->get('/buyers?q=sumber')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('buyers.data.0.store_name', 'Toko Sumber Rejeki'));
+
+    $actorQuery = mb_strtolower($manager->name);
+    $this->get('/audit-logs?q='.urlencode($actorQuery))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->has('logs.data', 1));
+
+    $csvResponse = $this->get('/audit-logs/export?q='.urlencode($actorQuery));
+    $csvResponse->assertOk();
+    expect($csvResponse->streamedContent())->toContain('order.approved');
+});
+
+test('payment settlement and demo simulation reject expired orders without deducting stock', function () {
+    $manager = User::query()->where('email', 'manager@bradaziq.test')->firstOrFail();
+    $buyer = Buyer::query()->firstOrFail();
+    $product = Product::query()->where('sku', 'IND-GRG-40')->firstOrFail();
+    $initialOnHand = $product->on_hand;
+
+    $order = SalesOrder::create([
+        'order_code' => 'SO-EXP-PAY-01',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::SIMULATOR,
+        'status' => OrderStatus::EXPIRED,
+        'revision' => 1,
+        'total_amount' => 100000,
+    ]);
+    SalesOrderItem::create([
+        'sales_order_id' => $order->id,
+        'product_id' => $product->id,
+        'raw_name' => $product->name,
+        'requested_qty' => 5,
+        'fulfillable_qty' => 5,
+        'backorder_qty' => 0,
+        'approved_qty' => 5,
+        'unit_price' => 20000,
+        'subtotal' => 100000,
+    ]);
+    $invoice = Invoice::create([
+        'sales_order_id' => $order->id,
+        'invoice_no' => 'INV-EXP-PAY-01',
+        'amount' => 100000,
+        'status' => 'EXPIRED',
+        'expires_at' => now()->subHour(),
+    ]);
+
+    $this->actingAs($manager)
+        ->post("/orders/{$order->id}/simulate-payment")
+        ->assertRedirect()
+        ->assertSessionHas('error');
+
+    expect(fn () => app(FulfillmentService::class)->settleInvoicePayment(
+        $invoice,
+        'MID-LATE-01',
+        'bank_transfer',
+        100000,
+        'settlement',
+    ))->toThrow(DomainException::class);
+
+    expect($order->fresh()->status)->toBe(OrderStatus::EXPIRED)
+        ->and($product->fresh()->on_hand)->toBe($initialOnHand);
+});
+
+test('protected demo accounts cannot be modified or deleted while demo mode is enabled', function () {
+    $manager = User::query()->where('email', 'manager@bradaziq.test')->firstOrFail();
+
+    $this->actingAs($manager)
+        ->patch(route('profile.update'), [
+            'name' => 'Hacked Name',
+            'email' => 'hacked@example.com',
+        ])
+        ->assertForbidden();
+
+    $this->actingAs($manager)
+        ->delete(route('profile.destroy'), [
+            'password' => 'password',
+        ])
+        ->assertForbidden();
+
+    $this->actingAs($manager)
+        ->put(route('user-password.update'), [
+            'current_password' => 'password',
+            'password' => 'new-password-123',
+            'password_confirmation' => 'new-password-123',
+        ])
+        ->assertForbidden();
+
+    expect($manager->fresh())->not->toBeNull()
+        ->and($manager->fresh()->email)->toBe('manager@bradaziq.test');
+});
+
+test('meta whatsapp webhook ignores non-text and non-interactive messages without creating orders', function () {
+    Bus::fake([RunFulfillmentAgent::class]);
+
+    $buyer = Buyer::query()->firstOrFail();
+    $initialCount = SalesOrder::query()->count();
+
+    $payload = json_encode([
+        'entry' => [[
+            'changes' => [[
+                'value' => [
+                    'messages' => [[
+                        'id' => 'wamid.reaction-001',
+                        'from' => ltrim($buyer->phone, '+'),
+                        'type' => 'reaction',
+                        'reaction' => ['message_id' => 'wamid.prev', 'emoji' => 'ok'],
+                    ]],
+                ],
+            ]],
+        ]],
+    ]);
+
+    $sig = 'sha256='.hash_hmac('sha256', (string) $payload, 'meta-hmac-secret');
+
+    $this->call(
+        'POST',
+        '/webhooks/whatsapp',
+        [],
+        [],
+        [],
+        ['CONTENT_TYPE' => 'application/json', 'HTTP_X_HUB_SIGNATURE_256' => $sig],
+        (string) $payload,
+    )->assertOk()->assertJson(['ok' => true]);
+
+    expect(SalesOrder::query()->count())->toBe($initialCount);
+    Bus::assertNotDispatched(RunFulfillmentAgent::class);
+});
+
+test('dashboard reports total lowStockCount even when more than 5 products are low stock', function () {
+    $manager = User::query()->where('email', 'manager@bradaziq.test')->firstOrFail();
+
+    Product::query()->update(['on_hand' => 1, 'min_stock' => 10, 'is_active' => true]);
+    $totalLow = Product::query()->where('is_active', true)->whereColumn('on_hand', '<=', 'min_stock')->count();
+    expect($totalLow)->toBeGreaterThan(5);
+
+    $this->actingAs($manager)
+        ->get('/dashboard')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('lowStockCount', $totalLow)
+            ->has('lowStockProducts', 5));
 });

@@ -22,6 +22,7 @@ type Props = {
         anomaly_flags: string[];
         created_at: string | null;
     }>;
+    lowStockCount: number;
     lowStockProducts: Array<{
         id: number;
         sku: string;
@@ -45,6 +46,7 @@ const breadcrumbs: BreadcrumbItem[] = [
 export default function Dashboard({
     statusCounts,
     pendingQueue,
+    lowStockCount,
     lowStockProducts,
     paidTodayTotal,
     paidTodayCount,
@@ -77,7 +79,7 @@ export default function Dashboard({
         },
         {
             label: 'Stok Menipis / Backorder',
-            value: `${lowStockProducts.length} SKU`,
+            value: `${lowStockCount} SKU`,
             hint: `${statusCounts.WAITING_STOCK ?? 0} SO menunggu stok`,
             href: '/inventory?low=1',
             icon: Warehouse,

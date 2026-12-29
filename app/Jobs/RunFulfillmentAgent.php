@@ -58,8 +58,13 @@ class RunFulfillmentAgent implements ShouldQueue
             return;
         }
 
-        $order->status = OrderStatus::AGENT_FAILED;
-        $order->save();
+        $preserveBuyerWait = $this->trigger === AgentTrigger::BUYER_REPLY
+            && $order->status === OrderStatus::AWAITING_BUYER;
+
+        if (! $preserveBuyerWait) {
+            $order->status = OrderStatus::AGENT_FAILED;
+            $order->save();
+        }
 
         $message = $exception?->getMessage() ?? 'Agen gagal memproses pesanan setelah percobaan ulang.';
 
@@ -76,6 +81,10 @@ class RunFulfillmentAgent implements ShouldQueue
             $latestRun->save();
         }
 
+        $outputSummary = $preserveBuyerWait
+            ? 'Balasan pembeli gagal diproses agen setelah percobaan ulang. Status tetap AWAITING_BUYER; gunakan keputusan pembeli manual.'
+            : 'Agen gagal setelah percobaan ulang. Silakan tekan Jalankan Ulang Agen.';
+
         app(AgentStepRecorder::class)->record(
             $order,
             AgentStepKind::ERROR,
@@ -83,7 +92,7 @@ class RunFulfillmentAgent implements ShouldQueue
             agentRunId: $latestRun?->id,
             toolName: 'agent_job_failed',
             toolTier: ToolTier::READ,
-            outputSummary: 'Agen gagal setelah percobaan ulang. Silakan tekan Jalankan Ulang Agen.',
+            outputSummary: $outputSummary,
             outputJson: ['error' => $message],
         );
     }

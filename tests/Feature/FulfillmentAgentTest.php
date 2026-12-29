@@ -946,3 +946,51 @@ test('orchestrator resists prompt injection discount and auto-approval attempts 
         ->and($item->unit_price)->toBe($expectedPrice)
         ->and($fresh->total_amount)->toBe(10 * $expectedPrice);
 });
+
+test('failed BUYER_REPLY agent job preserves AWAITING_BUYER status for manual fallback', function () {
+    $buyer = Buyer::query()->firstOrFail();
+    $order = SalesOrder::create([
+        'order_code' => 'SO-FAIL-REPLY-01',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::SIMULATOR,
+        'status' => OrderStatus::AWAITING_BUYER,
+        'revision' => 1,
+        'total_amount' => 100000,
+    ]);
+    $run = AgentRun::create([
+        'sales_order_id' => $order->id,
+        'trigger' => AgentTrigger::BUYER_REPLY,
+        'status' => AgentRunStatus::RUNNING,
+    ]);
+
+    $job = new RunFulfillmentAgent($order->id, AgentTrigger::BUYER_REPLY, 'oke kirim');
+    $job->failed(new RuntimeException('Gemini 429 rate limit'));
+
+    expect($order->fresh()->status)->toBe(OrderStatus::AWAITING_BUYER)
+        ->and($run->fresh()->status)->toBe(AgentRunStatus::FAILED)
+        ->and(AgentStep::query()->where('sales_order_id', $order->id)->where('kind', AgentStepKind::ERROR)->exists())->toBeTrue();
+});
+
+test('orchestrator marks order AGENT_FAILED when LLM exits without saving a draft', function () {
+    $buyer = Buyer::query()->firstOrFail();
+    $order = SalesOrder::create([
+        'order_code' => 'SO-SILENT-PROC-01',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::SIMULATOR,
+        'raw_text' => 'halo tes',
+        'status' => OrderStatus::RECEIVED,
+        'revision' => 1,
+        'total_amount' => 0,
+    ]);
+
+    Http::fake([
+        'generativelanguage.googleapis.com/*' => Http::sequence()
+            ->push(geminiTextResponse('Halo, ada yang bisa dibantu?')),
+    ]);
+
+    $run = app(FulfillmentAgentOrchestrator::class)->run($order, AgentTrigger::NEW_ORDER);
+
+    expect($order->fresh()->status)->toBe(OrderStatus::AGENT_FAILED)
+        ->and($run->status)->toBe(AgentRunStatus::FAILED)
+        ->and(AgentStep::query()->where('sales_order_id', $order->id)->where('tool_name', 'incomplete_run_guard')->exists())->toBeTrue();
+});

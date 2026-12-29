@@ -7,7 +7,7 @@ import {
     RefreshCw,
     Truck,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AgentLogPanel } from '@/components/erp/agent-log-panel';
 import {
     AnomalyFlagBadge,
@@ -159,6 +159,40 @@ export default function OrderShow({
     const [itemMappings, setItemMappings] =
         useState<Record<number, string>>(resolveMappingsInit);
     const [resolving, setResolving] = useState(false);
+
+    const orderSyncKey = [
+        order.id,
+        order.revision,
+        order.status,
+        order.buyer?.id ?? '',
+        ...order.items.map(
+            (item) =>
+                `${item.id}:${item.product_id ?? ''}:${item.fulfillable_qty}:${item.approved_qty ?? ''}:${item.adjust_reason ?? ''}`,
+        ),
+    ].join('|');
+
+    useEffect(() => {
+        const nextQtys: Record<number, number> = {};
+        const nextReasons: Record<number, string> = {};
+        const nextMappings: Record<number, string> = {};
+
+        for (const item of order.items) {
+            nextQtys[item.id] = item.approved_qty ?? item.fulfillable_qty;
+            nextReasons[item.id] = item.adjust_reason ?? '';
+            if (!item.product_id) {
+                nextMappings[item.id] = String(
+                    item.match_candidates[0]?.product_id ??
+                        products[0]?.id ??
+                        '',
+                );
+            }
+        }
+
+        setApprovedQtys(nextQtys);
+        setAdjustReasons(nextReasons);
+        setItemMappings(nextMappings);
+        setResolveBuyerId(order.buyer ? String(order.buyer.id) : '');
+    }, [orderSyncKey]);
 
     const manualDecisionForm = useForm({
         decision: 'CONFIRM',

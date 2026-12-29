@@ -29,10 +29,11 @@ class BuyerController extends Controller
             ->orderBy('store_name');
 
         if ($search !== '') {
-            $query->where(function ($q) use ($search): void {
-                $q->where('store_name', 'like', "%{$search}%")
-                    ->orWhere('owner_name', 'like', "%{$search}%")
-                    ->orWhere('phone', 'like', "%{$search}%");
+            $like = '%'.mb_strtolower($search).'%';
+            $query->where(function ($q) use ($like): void {
+                $q->whereRaw('LOWER(store_name) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(owner_name) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(phone) LIKE ?', [$like]);
             });
         }
 

@@ -25,10 +25,11 @@ class ProductController extends Controller
             ->orderBy('name');
 
         if ($search !== '') {
-            $query->where(function ($q) use ($search): void {
-                $q->where('sku', 'like', "%{$search}%")
-                    ->orWhere('name', 'like', "%{$search}%")
-                    ->orWhereHas('aliases', fn ($aq) => $aq->where('alias', 'like', "%{$search}%"));
+            $like = '%'.mb_strtolower($search).'%';
+            $query->where(function ($q) use ($like): void {
+                $q->whereRaw('LOWER(sku) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(name) LIKE ?', [$like])
+                    ->orWhereHas('aliases', fn ($aq) => $aq->whereRaw('LOWER(alias) LIKE ?', [$like]));
             });
         }
 

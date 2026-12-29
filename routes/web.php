@@ -35,9 +35,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('orders/paste', [SalesOrderController::class, 'paste'])->middleware('throttle:20,1')->name('orders.paste');
     Route::get('orders/{salesOrder}', [SalesOrderController::class, 'show'])->name('orders.show');
     Route::get('orders/{salesOrder}/raw-file', [SalesOrderController::class, 'rawFile'])->name('orders.raw-file');
-    Route::post('orders/{salesOrder}/resolve', [SalesOrderController::class, 'resolve'])->name('orders.resolve');
+    Route::post('orders/{salesOrder}/resolve', [SalesOrderController::class, 'resolve'])->middleware('throttle:10,1')->name('orders.resolve');
     Route::post('orders/{salesOrder}/buyer-decision', [SalesOrderController::class, 'buyerDecision'])->name('orders.buyer-decision');
-    Route::post('orders/{salesOrder}/rerun', [SalesOrderController::class, 'rerun'])->name('orders.rerun');
+    Route::post('orders/{salesOrder}/rerun', [SalesOrderController::class, 'rerun'])->middleware('throttle:10,1')->name('orders.rerun');
     Route::post('orders/{salesOrder}/approve', [SalesOrderController::class, 'approve'])->name('orders.approve');
     Route::post('orders/{salesOrder}/reject', [SalesOrderController::class, 'reject'])->name('orders.reject');
     Route::post('orders/{salesOrder}/simulate-payment', [SalesOrderController::class, 'simulatePayment'])->name('orders.simulate-payment');

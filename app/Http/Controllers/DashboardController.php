@@ -41,6 +41,11 @@ class DashboardController extends Controller
                 'created_at' => $order->created_at?->toIso8601String(),
             ]);
 
+        $lowStockCount = Product::query()
+            ->where('is_active', true)
+            ->whereColumn('on_hand', '<=', 'min_stock')
+            ->count();
+
         $lowStockProducts = Product::query()
             ->withSum(
                 ['activeReservations as active_reserved_qty' => fn ($query) => $query->where('status', ReservationStatus::ACTIVE)],
@@ -100,6 +105,7 @@ class DashboardController extends Controller
         return Inertia::render('dashboard', [
             'statusCounts' => $statusCounts,
             'pendingQueue' => $pendingQueue,
+            'lowStockCount' => $lowStockCount,
             'lowStockProducts' => $lowStockProducts,
             'paidTodayTotal' => $paidTodayTotal,
             'paidTodayCount' => $paidTodayCount,

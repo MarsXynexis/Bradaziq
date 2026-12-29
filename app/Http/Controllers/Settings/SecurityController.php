@@ -55,6 +55,12 @@ class SecurityController extends Controller
      */
     public function update(PasswordUpdateRequest $request): RedirectResponse
     {
+        abort_if(
+            $request->user()?->isProtectedDemoAccount() === true,
+            403,
+            'Akun demo tidak dapat diubah atau dihapus saat mode demo aktif.',
+        );
+
         $request->user()->update([
             'password' => $request->password,
         ]);

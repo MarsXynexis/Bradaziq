@@ -432,6 +432,10 @@ class FulfillmentService
             throw new DomainException('Simulasi pembayaran hanya tersedia bagi Manajer pada mode demo.');
         }
 
+        if ($order->status !== OrderStatus::AWAITING_PAYMENT) {
+            throw new DomainException("Simulasi pembayaran hanya dapat dijalankan untuk pesanan berstatus AWAITING_PAYMENT (status saat ini: {$order->status->value}).");
+        }
+
         $invoice = $order->invoice;
         if (! $invoice instanceof Invoice) {
             throw new DomainException('Invoice belum tersedia untuk pesanan ini.');
@@ -491,6 +495,10 @@ class FulfillmentService
                 $deliveryOrder = $so->deliveryOrder;
 
                 return $so;
+            }
+
+            if ($so->status !== OrderStatus::AWAITING_PAYMENT) {
+                throw new DomainException("Pembayaran tidak dapat diselesaikan karena status pesanan {$so->status->value}.");
             }
 
             if ($existingPayment instanceof Payment) {

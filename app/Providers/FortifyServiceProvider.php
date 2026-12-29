@@ -47,7 +47,8 @@ class FortifyServiceProvider extends ServiceProvider
     private function configureViews(): void
     {
         Fortify::loginView(fn (Request $request) => Inertia::render('auth/login', [
-            'canResetPassword' => Features::enabled(Features::resetPasswords()),
+            'canResetPassword' => Features::enabled(Features::resetPasswords())
+                && ! in_array((string) config('mail.default'), ['log', 'null', ''], true),
             'status' => $request->session()->get('status'),
         ]));
 

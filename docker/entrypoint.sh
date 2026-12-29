@@ -10,9 +10,8 @@ mkdir -p \
     storage/logs \
     bootstrap/cache
 
-# Sync Vite assets into shared volume so Caddy always serves the latest build.
+# Sync Vite assets into shared volume so Caddy always serves the latest build without downtime gaps.
 if [ "$1" = "php-fpm" ] && [ -d /shared-public ]; then
-    rm -rf /shared-public/*
     cp -a /var/www/html/public/. /shared-public/
 fi
 
