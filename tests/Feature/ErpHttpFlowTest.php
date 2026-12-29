@@ -18,6 +18,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 
 beforeEach(function () {
     $this->seed(DemoDataSeeder::class);
@@ -326,4 +327,70 @@ test('rerun endpoint and orchestrator reject non-rerunnable order statuses', fun
 
     expect(fn () => app(FulfillmentAgentOrchestrator::class)->run($paidOrder, AgentTrigger::RERUN))
         ->toThrow(DomainException::class);
+
+    $failedOrder = SalesOrder::create([
+        'order_code' => 'SO-RERUN-FAIL-01',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::SIMULATOR,
+        'status' => OrderStatus::AGENT_FAILED,
+        'revision' => 1,
+        'total_amount' => 0,
+    ]);
+
+    $this->get("/orders/{$failedOrder->id}")->assertOk();
+    $this->post("/orders/{$failedOrder->id}/rerun")
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    Bus::assertDispatched(
+        RunFulfillmentAgent::class,
+        fn (RunFulfillmentAgent $job): bool => $job->salesOrderId === $failedOrder->id && $job->trigger === AgentTrigger::RERUN,
+    );
+});
+
+test('signed PDF download works behind HTTPS reverse proxy headers', function () {
+    $buyer = Buyer::query()->firstOrFail();
+    $order = SalesOrder::create([
+        'order_code' => 'SO-PROXY-01',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::SIMULATOR,
+        'status' => OrderStatus::AWAITING_PAYMENT,
+        'revision' => 1,
+        'total_amount' => 100000,
+    ]);
+    $invoice = Invoice::create([
+        'sales_order_id' => $order->id,
+        'invoice_no' => 'INV-PROXY-01',
+        'amount' => 100000,
+        'status' => 'UNPAID',
+        'pdf_path' => 'documents/inv-proxy-01.pdf',
+        'expires_at' => now()->addHours(24),
+    ]);
+    Storage::disk('local')->put('documents/inv-proxy-01.pdf', '%PDF-1.4 fake');
+
+    URL::forceRootUrl('https://demo.example.com');
+    URL::forceScheme('https');
+
+    try {
+        $signedUrl = URL::temporarySignedRoute(
+            'documents.invoice',
+            now()->addDay(),
+            ['invoice' => $invoice->id],
+        );
+
+        $pathAndQuery = parse_url($signedUrl, PHP_URL_PATH).'?'.parse_url($signedUrl, PHP_URL_QUERY);
+
+        // Simulate Caddy terminating TLS and forwarding plain HTTP + X-Forwarded-* headers to PHP-FPM.
+        $this->withServerVariables([
+            'HTTP_X_FORWARDED_PROTO' => 'https',
+            'HTTP_X_FORWARDED_HOST' => 'demo.example.com',
+            'HTTP_HOST' => 'demo.example.com',
+            'REMOTE_ADDR' => '172.18.0.10',
+        ])->get('http://demo.example.com'.$pathAndQuery)
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+    } finally {
+        URL::forceRootUrl(null);
+        URL::forceScheme(null);
+    }
 });

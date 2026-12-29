@@ -555,3 +555,42 @@ test('competing approvals on tight stock never oversell and re-flag PARTIAL_STOC
         ->and($oil->fresh()->availableQty())->toBeGreaterThanOrEqual(0)
         ->and($oil->fresh()->availableQty())->toBe(5);
 });
+
+test('approveOrder succeeds with FALLBACK message when Meta rejects unlisted number (AC-09)', function () {
+    Http::fake([
+        'https://app.sandbox.midtrans.com/snap/v1/transactions' => Http::response([
+            'token' => 'snap-token-ac09',
+            'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-token-ac09',
+        ], 201),
+        'https://graph.facebook.com/*' => Http::response([
+            'error' => [
+                'message' => '(#131030) Recipient phone number not in allowed list',
+                'code' => 131030,
+            ],
+        ], 400),
+    ]);
+
+    $fulfillment = app(FulfillmentService::class);
+    $manager = User::query()->where('email', 'manager@bradaziq.test')->firstOrFail();
+    $indomie = Product::query()->where('sku', 'IND-GRG-40')->firstOrFail();
+
+    $waBuyer = Buyer::create([
+        'store_name' => 'Toko Meta Tidak Terdaftar',
+        'owner_name' => 'Dina',
+        'phone' => '+6280099988877',
+        'channel' => BuyerChannel::WHATSAPP,
+        'last_inbound_at' => now()->subMinutes(10),
+    ]);
+
+    $order = createPendingOrder($waBuyer, $indomie, 5, 5, 116000);
+    $approved = $fulfillment->approveOrder($order, $manager);
+
+    $outbound = WaMessage::query()
+        ->where('sales_order_id', $approved->id)
+        ->latest('id')
+        ->firstOrFail();
+
+    expect($approved->status)->toBe(OrderStatus::AWAITING_PAYMENT)
+        ->and($outbound->status)->toBe(MessageStatus::FALLBACK)
+        ->and($outbound->error)->toContain('131030');
+});

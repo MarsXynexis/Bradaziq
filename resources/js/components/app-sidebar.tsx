@@ -173,7 +173,7 @@ export function AppSidebar() {
 
                 <SidebarFooter className="gap-2 border-t border-white/10 pt-3">
                     {demoMode && (
-                        <div className="mx-1 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] p-3 text-[#78350F] group-data-[collapsible=icon]:hidden">
+                        <div className="mx-1 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] p-3 text-[#78350F] group-data-[collapsible=icon]:hidden dark:border-amber-700/60 dark:bg-amber-950/60 dark:text-amber-100">
                             <p className="text-xs font-semibold">
                                 Mode Demo Aktif
                             </p>
@@ -185,7 +185,7 @@ export function AppSidebar() {
                                 size="sm"
                                 variant="outline"
                                 onClick={() => setGuideOpen(true)}
-                                className="mt-2 h-8 w-full border-[#D97706]/40 bg-white text-xs font-medium text-[#78350F] hover:bg-amber-50"
+                                className="mt-2 h-8 w-full border-[#D97706]/40 bg-white text-xs font-medium text-[#78350F] hover:bg-amber-50 dark:border-amber-600/50 dark:bg-amber-900/50 dark:text-amber-100 dark:hover:bg-amber-900/80"
                             >
                                 Panduan Juri
                             </Button>

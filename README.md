@@ -164,6 +164,30 @@ composer ci:check
 
 Perintah tersebut menjalankan `npm run check`, `npm run types:check`, `pint --parallel --test`, `phpstan analyse --memory-limit=512M` (Level 7), dan seluruh suite Pest.
 
+### Production Deployment (Docker + VPS)
+
+Arsitektur produksi dikemas untuk VPS Linux Ubuntu 24.04 (minimal 1 vCPU, 2 GB RAM, 25 GB NVMe + Neon PostgreSQL 18). Image Docker dibuild otomatis lewat GitHub Actions (`.github/workflows/docker.yml`) ke `ghcr.io/marsxynexis/bradaziq:latest` sehingga VPS tidak perlu menjalankan build Node/Composer.
+
+1. Arahkan domain atau subdomain gratis (mis. `nusasupply.duckdns.org` di DuckDNS) ke IPv4 publik VPS.
+2. Di terminal SSH VPS (Ubuntu 24.04), jalankan skrip bootstrap idempoten (otomatis membuat swap 2 GB, memasang Docker, membuka port UFW 22/80/443, dan meng-clone repositori ke `/opt/nusasupply`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MarsXynexis/Bradaziq/main/docker/deploy-vps.sh | bash
+```
+
+3. Salin `.env.example` menjadi `/opt/nusasupply/.env`, lalu isi `APP_ENV=production`, `APP_DEBUG=false`, `APP_DOMAIN=nusasupply.duckdns.org`, `APP_URL=https://nusasupply.duckdns.org`, `DB_URL` Neon, `GEMINI_API_KEY`, dan kredensial `REVERB_*` (Caddy otomatis menerbitkan SSL Let's Encrypt dan mem-proxy `/app` & `/apps` ke Reverb).
+4. Tarik image dan jalankan seluruh layanan (`caddy`, `app`, `queue`, `reverb`, `scheduler`, `redis`):
+
+```bash
+cd /opt/nusasupply
+docker compose pull && docker compose up -d
+docker compose exec app php artisan key:generate --force
+docker compose exec app php artisan migrate --force
+docker compose exec app php artisan db:seed --class=DemoDataSeeder --force
+```
+
+Backup database harian di luar snapshot Neon dapat dijadwalkan via cron menggunakan `pg_dump "$DB_URL" | gzip > /opt/backups/erp-$(date +%F).sql.gz`.
+
 ---
 
 ## Usage Example
