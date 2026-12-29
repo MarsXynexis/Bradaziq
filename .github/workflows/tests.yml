@@ -23,6 +23,7 @@ jobs:
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
+          extensions: pdo_sqlite, sqlite3, gd, intl, zip, mbstring
           tools: composer:v2
           coverage: none
 
@@ -32,7 +33,12 @@ jobs:
           node-version: '22'
 
       - name: Setup Application
-        run: composer setup
+        run: |
+          composer install --prefer-dist --no-interaction
+          cp .env.example .env
+          php artisan key:generate
+          npm ci
+          DB_CONNECTION=sqlite DB_DATABASE=:memory: npm run build
 
       - name: Run CI Checks
         run: composer ci:check
