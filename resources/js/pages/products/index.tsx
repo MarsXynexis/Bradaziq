@@ -218,7 +218,9 @@ export default function ProductsIndex({ products, filters }: Props) {
                                                         ))}
                                                     {p.aliases.length > 3 && (
                                                         <span className="text-xs text-muted-foreground">
-                                                            +{p.aliases.length - 3}
+                                                            +
+                                                            {p.aliases.length -
+                                                                3}
                                                         </span>
                                                     )}
                                                 </div>

@@ -180,7 +180,7 @@ export default function Dashboard({
                                             />
                                         </span>
                                     </div>
-                                    <p className="font-sans text-2xl leading-tight font-bold tracking-tight tabular-nums text-foreground">
+                                    <p className="font-sans text-2xl leading-tight font-bold tracking-tight text-foreground tabular-nums">
                                         {kpi.value}
                                     </p>
                                 </Card>

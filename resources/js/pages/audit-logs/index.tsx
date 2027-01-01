@@ -263,7 +263,7 @@ export default function AuditLogsIndex({
                                             key={log.id}
                                             className="hover:bg-muted/20"
                                         >
-                                            <td className="px-5 py-3.5 font-mono text-xs text-muted-foreground whitespace-nowrap">
+                                            <td className="px-5 py-3.5 font-mono text-xs whitespace-nowrap text-muted-foreground">
                                                 {formatDateTime(log.created_at)}
                                             </td>
                                             <td className="px-3 py-3.5 text-sm font-semibold text-foreground">

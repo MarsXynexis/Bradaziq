@@ -483,8 +483,8 @@ test('inbound message router enforces idempotency, deterministic buttons, backor
         ->and($parent->buyer_decision_source)->toBe(BuyerDecisionSource::BUTTON)
         ->and($child->status)->toBe(OrderStatus::WAITING_STOCK)
         ->and($child->order_code)->toBe("{$parent->order_code}-1")
-        ->and(app(\App\Services\OrderDecisionService::class)->generateBackorderOrderCode($parent))->toBe("{$parent->order_code}-2")
-        ->and(app(\App\Services\OrderDecisionService::class)->generateBackorderOrderCode($child))->toBe("{$parent->order_code}-2")
+        ->and(app(OrderDecisionService::class)->generateBackorderOrderCode($parent))->toBe("{$parent->order_code}-2")
+        ->and(app(OrderDecisionService::class)->generateBackorderOrderCode($child))->toBe("{$parent->order_code}-2")
         ->and($child->items->first()->requested_qty)->toBe(15)
         ->and($child->items->first()->unit_price)->toBe(198000)
         ->and($child->items->first()->price_locked)->toBeTrue();

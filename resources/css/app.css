@@ -9,9 +9,8 @@
 
 @theme {
     --font-sans:
-        'Geist', ui-sans-serif, system-ui, sans-serif,
-        'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
-        'Noto Color Emoji';
+        'Geist', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji',
+        'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
     --font-mono:
         'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
         monospace;
@@ -179,13 +178,17 @@
 
 /* Sidebar morphing indigo backdrop: full rounded rect -> exact centered Figma S-curve wave */
 .sidebar-morph-path {
-    d: path('M 0 0 L 220 0 C 231.046 0 240 8.954 240 20 L 240 360 L 240 700 C 240 711.046 231.046 720 220 720 L 0 720 Z');
+    d: path(
+        'M 0 0 L 220 0 C 231.046 0 240 8.954 240 20 L 240 360 L 240 700 C 240 711.046 231.046 720 220 720 L 0 720 Z'
+    );
     transition: d 500ms cubic-bezier(0.22, 1, 0.36, 1);
     will-change: d;
 }
 
 .sidebar-morph-path[data-collapsed='true'] {
-    d: path('M 0 70 L 0 70 C 0 129.611 52.5 119.944 52.5 189.222 L 52.5 360 L 52.5 530.778 C 52.5 600.056 0 590.389 0 650 L 0 650 Z');
+    d: path(
+        'M 0 70 L 0 70 C 0 129.611 52.5 119.944 52.5 189.222 L 52.5 360 L 52.5 530.778 C 52.5 600.056 0 590.389 0 650 L 0 650 Z'
+    );
 }
 
 /* Figma Toastify-style auto-close progress bar for Sonner toasts */

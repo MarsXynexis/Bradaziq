@@ -55,7 +55,10 @@ export default function Login({ status, canResetPassword }: Props) {
                     <>
                         <div className="grid gap-4">
                             <div className="grid gap-1.5">
-                                <Label htmlFor="email" className="text-xs font-medium">
+                                <Label
+                                    htmlFor="email"
+                                    className="text-xs font-medium"
+                                >
                                     Email
                                 </Label>
                                 <div className="relative">

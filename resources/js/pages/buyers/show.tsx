@@ -8,12 +8,7 @@ import {
 } from '@/components/erp/status-badge';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
     Dialog,
     DialogContent,
@@ -142,7 +137,7 @@ export default function BuyerShow({ buyer, stats, orders }: Props) {
                         <span className="text-sm font-medium text-muted-foreground">
                             Total Transaksi (Lunas)
                         </span>
-                        <span className="font-sans text-2xl leading-tight font-bold tracking-tight tabular-nums text-foreground">
+                        <span className="font-sans text-2xl leading-tight font-bold tracking-tight text-foreground tabular-nums">
                             {formatRupiah(stats.paid_total)}
                         </span>
                         <span className="text-xs text-muted-foreground">
@@ -153,7 +148,7 @@ export default function BuyerShow({ buyer, stats, orders }: Props) {
                         <span className="text-sm font-medium text-muted-foreground">
                             Pesanan Aktif
                         </span>
-                        <span className="font-sans text-2xl leading-tight font-bold tracking-tight tabular-nums text-foreground">
+                        <span className="font-sans text-2xl leading-tight font-bold tracking-tight text-foreground tabular-nums">
                             {stats.active_count}
                         </span>
                         <span className="text-xs text-muted-foreground">
@@ -165,7 +160,7 @@ export default function BuyerShow({ buyer, stats, orders }: Props) {
                         <span className="text-sm font-medium text-muted-foreground">
                             Pesanan Menunggu Stok
                         </span>
-                        <span className="font-sans text-2xl leading-tight font-bold tracking-tight tabular-nums text-foreground">
+                        <span className="font-sans text-2xl leading-tight font-bold tracking-tight text-foreground tabular-nums">
                             {stats.waiting_stock_count} Pesanan
                         </span>
                         <span className="text-xs text-muted-foreground">

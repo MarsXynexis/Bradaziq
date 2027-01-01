@@ -30,7 +30,8 @@ export function AuditDetailDrawer({ entry, onOpenChange }: Props) {
                     </SheetTitle>
                     <SheetDescription className="text-xs text-[#312E81]/80 dark:text-indigo-300/80">
                         {formatDateTime(entry?.created_at)} WIB ·{' '}
-                        {formatEntityType(entry?.entity_type)} #{entry?.entity_id}
+                        {formatEntityType(entry?.entity_type)} #
+                        {entry?.entity_id}
                     </SheetDescription>
                 </SheetHeader>
 

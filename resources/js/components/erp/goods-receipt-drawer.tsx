@@ -273,8 +273,8 @@ export function GoodsReceiptDrawer({
                                                 {selected.sku}
                                             </span>
                                             <span className="tabular-data font-semibold text-[#065F46] dark:text-emerald-300">
-                                                Stok fisik: {selected.on_hand}{' '}
-                                                → {selected.on_hand + delta}{' '}
+                                                Stok fisik: {selected.on_hand} →{' '}
+                                                {selected.on_hand + delta}{' '}
                                                 {selected.unit}
                                             </span>
                                         </div>

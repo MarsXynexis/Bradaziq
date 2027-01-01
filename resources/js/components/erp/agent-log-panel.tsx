@@ -214,7 +214,10 @@ export function AgentLogPanel({
         });
     };
 
-    const totalMs = steps.reduce((sum, step) => sum + (step.duration_ms ?? 0), 0);
+    const totalMs = steps.reduce(
+        (sum, step) => sum + (step.duration_ms ?? 0),
+        0,
+    );
 
     if (variant === 'simulator') {
         return (
@@ -386,7 +389,7 @@ export function AgentLogPanel({
                         </p>
                     </div>
                 ) : (
-                    <ol className="relative space-y-4 overflow-y-auto px-5 py-4 max-h-[580px]">
+                    <ol className="relative max-h-[580px] space-y-4 overflow-y-auto px-5 py-4">
                         <span
                             aria-hidden="true"
                             className="absolute top-6 bottom-6 left-[27px] w-px bg-border"
@@ -420,7 +423,9 @@ export function AgentLogPanel({
                                                 tier={step.tool_tier}
                                             />
                                             <span className="tabular-data text-xs text-muted-foreground">
-                                                {formatTimeOnly(step.created_at)}
+                                                {formatTimeOnly(
+                                                    step.created_at,
+                                                )}
                                                 {step.duration_ms !== null
                                                     ? ` · ${step.duration_ms}ms`
                                                     : ''}
@@ -636,7 +641,8 @@ export function AgentLogPanel({
                                                                     className="size-3"
                                                                     aria-hidden="true"
                                                                 />
-                                                                Tutup Detail Data
+                                                                Tutup Detail
+                                                                Data
                                                             </>
                                                         ) : (
                                                             <>
@@ -644,7 +650,8 @@ export function AgentLogPanel({
                                                                     className="size-3"
                                                                     aria-hidden="true"
                                                                 />
-                                                                Lihat Detail Data
+                                                                Lihat Detail
+                                                                Data
                                                             </>
                                                         )}
                                                     </button>

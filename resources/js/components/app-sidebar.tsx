@@ -163,7 +163,9 @@ export function AppSidebar() {
                                 <Link
                                     href={item.href}
                                     prefetch
-                                    tabIndex={isCollapsedDesktop ? -1 : undefined}
+                                    tabIndex={
+                                        isCollapsedDesktop ? -1 : undefined
+                                    }
                                 >
                                     <item.icon
                                         className="size-4"
@@ -220,10 +222,7 @@ export function AppSidebar() {
                         aria-label="Tutup menu navigasi"
                         className="hidden size-7 shrink-0 items-center justify-center rounded-[6px] text-[#C7D2FE] transition-colors duration-200 hover:bg-white/10 hover:text-white md:flex"
                     >
-                        <PanelLeftClose
-                            className="size-4"
-                            aria-hidden="true"
-                        />
+                        <PanelLeftClose className="size-4" aria-hidden="true" />
                     </button>
                 </div>
             </SidebarHeader>

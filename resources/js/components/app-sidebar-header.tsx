@@ -32,7 +32,9 @@ export function AppSidebarHeader({
 }) {
     const { navCounts } = usePage<{ navCounts?: NavCounts | null }>().props;
     const [poModalOpen, setPoModalOpen] = useState(false);
-    const [poModalMode, setPoModalMode] = useState<'upload' | 'paste'>('upload');
+    const [poModalMode, setPoModalMode] = useState<'upload' | 'paste'>(
+        'upload',
+    );
     const pendingApproval = navCounts?.pendingApproval ?? 0;
     const ordersActionNeeded = navCounts?.ordersActionNeeded ?? 0;
     const lowStock = navCounts?.lowStock ?? 0;

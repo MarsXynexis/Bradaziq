@@ -1,11 +1,5 @@
 import { Head, router } from '@inertiajs/react';
-import {
-    CircleCheck,
-    RotateCcw,
-    Trash2,
-    TriangleAlert,
-    X,
-} from 'lucide-react';
+import { CircleCheck, RotateCcw, Trash2, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { PillBadge } from '@/components/erp/status-badge';
@@ -137,13 +131,8 @@ export default function DemoSettings({
                             dan reset data simulasi.
                         </p>
                     </div>
-                    <PillBadge
-                        tone="slate"
-                        className="font-mono text-xs"
-                    >
-                        {rules.demo_mode
-                            ? 'Mode Demo Aktif'
-                            : 'Mode Produksi'}
+                    <PillBadge tone="slate" className="font-mono text-xs">
+                        {rules.demo_mode ? 'Mode Demo Aktif' : 'Mode Produksi'}
                     </PillBadge>
                 </div>
 

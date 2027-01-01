@@ -5,6 +5,7 @@ use App\Enums\MessageDirection;
 use App\Enums\OrderStatus;
 use App\Jobs\RunFulfillmentAgent;
 use App\Models\Buyer;
+use App\Models\Product;
 use App\Models\SalesOrder;
 use App\Models\User;
 use App\Models\WaMessage;
@@ -80,7 +81,7 @@ test('product availability questions are answered with live stock without creati
     Bus::fake([RunFulfillmentAgent::class]);
 
     $buyer = Buyer::query()->where('store_name', 'Toko Sumber Rejeki')->firstOrFail();
-    $indomie = \App\Models\Product::query()->where('sku', 'IND-GRG-40')->firstOrFail();
+    $indomie = Product::query()->where('sku', 'IND-GRG-40')->firstOrFail();
     $ordersBefore = SalesOrder::query()->count();
     $router = app(InboundMessageRouter::class);
 

@@ -44,10 +44,8 @@ import { useLiveReload } from '@/hooks/use-live-reload';
 import { formatDateTime, formatRupiah, formatTimeOnly } from '@/lib/format';
 import {
     formatBuyerDecision,
-    formatDecisionSource,
     formatInvoiceStatus,
     formatMessageStatus,
-    formatOrderStatus,
     formatSource,
     humanizeTechnicalText,
 } from '@/lib/labels';
@@ -487,7 +485,10 @@ export default function OrderShow({
                                 onClick={handleShip}
                                 className="h-9 rounded-[8px] bg-[#059669] text-xs font-medium text-white hover:bg-[#047857]"
                             >
-                                <Truck className="size-3.5" aria-hidden="true" />
+                                <Truck
+                                    className="size-3.5"
+                                    aria-hidden="true"
+                                />
                                 Tandai Dikirim
                             </Button>
                         )}
@@ -859,8 +860,6 @@ export default function OrderShow({
                                             )}
                                         </div>
                                     )}
-
-                                    
                                 </div>
                             ) : (
                                 <AgentLogPanel
@@ -1306,126 +1305,131 @@ export default function OrderShow({
                                                                     </PillBadge>
                                                                 )}
                                                             </td>
-                                                        <td className="tabular-data px-2.5 py-3.5 text-center text-xs text-muted-foreground">
-                                                            {item.match_score !==
-                                                            null
-                                                                ? `${Math.round(item.match_score * 100)}%`
-                                                                : '-'}
-                                                        </td>
-                                                        <td className="tabular-data px-2.5 py-3.5 text-right text-xs text-foreground">
-                                                            {item.requested_qty}
-                                                        </td>
-                                                        <td className="tabular-data min-w-[110px] px-2.5 py-3.5 text-right text-xs whitespace-nowrap">
-                                                            <span
-                                                                className={cn(
-                                                                    'font-semibold',
-                                                                    isPartial
-                                                                        ? 'text-[#B45309] dark:text-amber-300'
-                                                                        : 'text-foreground',
-                                                                )}
-                                                            >
+                                                            <td className="tabular-data px-2.5 py-3.5 text-center text-xs text-muted-foreground">
+                                                                {item.match_score !==
+                                                                null
+                                                                    ? `${Math.round(item.match_score * 100)}%`
+                                                                    : '-'}
+                                                            </td>
+                                                            <td className="tabular-data px-2.5 py-3.5 text-right text-xs text-foreground">
                                                                 {
-                                                                    item.fulfillable_qty
+                                                                    item.requested_qty
                                                                 }
-                                                            </span>
-                                                            {item.backorder_qty >
-                                                                0 && (
-                                                                <span className="block whitespace-nowrap text-xs text-[#92400E] dark:text-amber-300">
-                                                                    +{item.backorder_qty}{' '}
-                                                                    menyusul
+                                                            </td>
+                                                            <td className="tabular-data min-w-[110px] px-2.5 py-3.5 text-right text-xs whitespace-nowrap">
+                                                                <span
+                                                                    className={cn(
+                                                                        'font-semibold',
+                                                                        isPartial
+                                                                            ? 'text-[#B45309] dark:text-amber-300'
+                                                                            : 'text-foreground',
+                                                                    )}
+                                                                >
+                                                                    {
+                                                                        item.fulfillable_qty
+                                                                    }
                                                                 </span>
-                                                            )}
-                                                        </td>
-                                                        <td className="px-2.5 py-3.5 text-center">
-                                                            {isPendingApproval &&
-                                                            canApprove ? (
-                                                                <div className="inline-flex flex-col items-center gap-1">
-                                                                    <div className="inline-flex items-center rounded-[8px] border border-border bg-card">
-                                                                        <button
-                                                                            type="button"
-                                                                            aria-label={`Kurangi jumlah ${item.raw_name}`}
-                                                                            disabled={
-                                                                                currentQty <=
-                                                                                0
-                                                                            }
-                                                                            onClick={() =>
-                                                                                setItemQty(
-                                                                                    item,
-                                                                                    currentQty -
-                                                                                        1,
-                                                                                )
-                                                                            }
-                                                                            className="flex h-8 w-7 items-center justify-center rounded-l-[7px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
-                                                                        >
-                                                                            <Minus className="size-3" />
-                                                                        </button>
-                                                                        <input
-                                                                            type="number"
-                                                                            min={
-                                                                                0
-                                                                            }
-                                                                            max={
-                                                                                item.fulfillable_qty
-                                                                            }
-                                                                            aria-label={`Jumlah disetujui untuk ${item.raw_name}`}
-                                                                            value={
-                                                                                currentQty
-                                                                            }
-                                                                            onChange={(
-                                                                                e,
-                                                                            ) =>
-                                                                                setItemQty(
-                                                                                    item,
-                                                                                    Number.parseInt(
-                                                                                        e
-                                                                                            .target
-                                                                                            .value ||
-                                                                                            '0',
-                                                                                        10,
-                                                                                    ) ||
-                                                                                        0,
-                                                                                )
-                                                                            }
-                                                                            className="tabular-data h-8 w-12 border-x border-border bg-transparent text-center text-xs font-semibold text-foreground outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                                                                        />
-                                                                        <button
-                                                                            type="button"
-                                                                            aria-label={`Tambah jumlah ${item.raw_name}`}
-                                                                            disabled={
-                                                                                currentQty >=
-                                                                                item.fulfillable_qty
-                                                                            }
-                                                                            onClick={() =>
-                                                                                setItemQty(
-                                                                                    item,
-                                                                                    currentQty +
-                                                                                        1,
-                                                                                )
-                                                                            }
-                                                                            className="flex h-8 w-7 items-center justify-center rounded-r-[7px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
-                                                                        >
-                                                                            <Plus className="size-3" />
-                                                                        </button>
+                                                                {item.backorder_qty >
+                                                                    0 && (
+                                                                    <span className="block text-xs whitespace-nowrap text-[#92400E] dark:text-amber-300">
+                                                                        +
+                                                                        {
+                                                                            item.backorder_qty
+                                                                        }{' '}
+                                                                        menyusul
+                                                                    </span>
+                                                                )}
+                                                            </td>
+                                                            <td className="px-2.5 py-3.5 text-center">
+                                                                {isPendingApproval &&
+                                                                canApprove ? (
+                                                                    <div className="inline-flex flex-col items-center gap-1">
+                                                                        <div className="inline-flex items-center rounded-[8px] border border-border bg-card">
+                                                                            <button
+                                                                                type="button"
+                                                                                aria-label={`Kurangi jumlah ${item.raw_name}`}
+                                                                                disabled={
+                                                                                    currentQty <=
+                                                                                    0
+                                                                                }
+                                                                                onClick={() =>
+                                                                                    setItemQty(
+                                                                                        item,
+                                                                                        currentQty -
+                                                                                            1,
+                                                                                    )
+                                                                                }
+                                                                                className="flex h-8 w-7 items-center justify-center rounded-l-[7px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                                                                            >
+                                                                                <Minus className="size-3" />
+                                                                            </button>
+                                                                            <input
+                                                                                type="number"
+                                                                                min={
+                                                                                    0
+                                                                                }
+                                                                                max={
+                                                                                    item.fulfillable_qty
+                                                                                }
+                                                                                aria-label={`Jumlah disetujui untuk ${item.raw_name}`}
+                                                                                value={
+                                                                                    currentQty
+                                                                                }
+                                                                                onChange={(
+                                                                                    e,
+                                                                                ) =>
+                                                                                    setItemQty(
+                                                                                        item,
+                                                                                        Number.parseInt(
+                                                                                            e
+                                                                                                .target
+                                                                                                .value ||
+                                                                                                '0',
+                                                                                            10,
+                                                                                        ) ||
+                                                                                            0,
+                                                                                    )
+                                                                                }
+                                                                                className="tabular-data h-8 w-12 [appearance:textfield] border-x border-border bg-transparent text-center text-xs font-semibold text-foreground outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                                                            />
+                                                                            <button
+                                                                                type="button"
+                                                                                aria-label={`Tambah jumlah ${item.raw_name}`}
+                                                                                disabled={
+                                                                                    currentQty >=
+                                                                                    item.fulfillable_qty
+                                                                                }
+                                                                                onClick={() =>
+                                                                                    setItemQty(
+                                                                                        item,
+                                                                                        currentQty +
+                                                                                            1,
+                                                                                    )
+                                                                                }
+                                                                                className="flex h-8 w-7 items-center justify-center rounded-r-[7px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                                                                            >
+                                                                                <Plus className="size-3" />
+                                                                            </button>
+                                                                        </div>
                                                                     </div>
-                                                                </div>
-                                                            ) : (
-                                                                <span className="tabular-data text-xs font-semibold text-foreground">
-                                                                    {item.approved_qty ??
-                                                                        item.fulfillable_qty}
-                                                                </span>
-                                                            )}
-                                                        </td>
-                                                        <td className="tabular-data px-2.5 py-3.5 text-right text-xs text-muted-foreground whitespace-nowrap">
-                                                            {formatRupiah(
-                                                                item.unit_price,
-                                                            )}
-                                                        </td>
-                                                        <td className="tabular-data py-3.5 pr-5 pl-2.5 text-right text-xs font-semibold text-foreground whitespace-nowrap">
-                                                            {formatRupiah(
-                                                                currentQty *
+                                                                ) : (
+                                                                    <span className="tabular-data text-xs font-semibold text-foreground">
+                                                                        {item.approved_qty ??
+                                                                            item.fulfillable_qty}
+                                                                    </span>
+                                                                )}
+                                                            </td>
+                                                            <td className="tabular-data px-2.5 py-3.5 text-right text-xs whitespace-nowrap text-muted-foreground">
+                                                                {formatRupiah(
                                                                     item.unit_price,
-                                                            )}
-                                                        </td>
+                                                                )}
+                                                            </td>
+                                                            <td className="tabular-data py-3.5 pr-5 pl-2.5 text-right text-xs font-semibold whitespace-nowrap text-foreground">
+                                                                {formatRupiah(
+                                                                    currentQty *
+                                                                        item.unit_price,
+                                                                )}
+                                                            </td>
                                                         </tr>
                                                         {lowered && (
                                                             <tr className="bg-[#FFFBEB]/60 dark:bg-amber-950/20">

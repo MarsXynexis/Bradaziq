@@ -1,11 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import {
-    ArrowUpDown,
-    Clock,
-    Link2,
-    MessageSquare,
-    Phone,
-} from 'lucide-react';
+import { ArrowUpDown, Clock, Link2, MessageSquare, Phone } from 'lucide-react';
 import { useState } from 'react';
 import {
     AnomalyFlagBadge,
@@ -16,10 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useLiveReload } from '@/hooks/use-live-reload';
 import { formatRelativeTime, formatRupiah } from '@/lib/format';
-import {
-    formatBuyerDecision,
-    formatDecisionSource,
-} from '@/lib/labels';
+import { formatBuyerDecision, formatDecisionSource } from '@/lib/labels';
 import { cn } from '@/lib/utils';
 import type { BreadcrumbItem } from '@/types';
 
@@ -165,7 +156,7 @@ export default function ApprovalsIndex({
                         <span className="text-sm font-medium text-muted-foreground">
                             Menunggu Persetujuan
                         </span>
-                        <span className="font-sans text-2xl leading-tight font-bold tracking-tight tabular-nums text-foreground">
+                        <span className="font-sans text-2xl leading-tight font-bold tracking-tight text-foreground tabular-nums">
                             {totalPending}
                         </span>
                         <span className="text-xs text-muted-foreground">
@@ -176,7 +167,7 @@ export default function ApprovalsIndex({
                         <span className="text-sm font-medium text-muted-foreground">
                             Total Nilai Antrean
                         </span>
-                        <span className="font-sans text-2xl leading-tight font-bold tracking-tight tabular-nums text-foreground">
+                        <span className="font-sans text-2xl leading-tight font-bold tracking-tight text-foreground tabular-nums">
                             {formatRupiah(totalQueueValue)}
                         </span>
                         <span className="text-xs text-muted-foreground">
@@ -187,7 +178,7 @@ export default function ApprovalsIndex({
                         <span className="text-sm font-medium text-muted-foreground">
                             Ada Menunggu Stok
                         </span>
-                        <span className="font-sans text-2xl leading-tight font-bold tracking-tight tabular-nums text-foreground">
+                        <span className="font-sans text-2xl leading-tight font-bold tracking-tight text-foreground tabular-nums">
                             {backorderCount}
                         </span>
                         <span className="text-xs text-muted-foreground">
@@ -198,7 +189,7 @@ export default function ApprovalsIndex({
                         <span className="text-sm font-medium text-muted-foreground">
                             Perlu Diperiksa
                         </span>
-                        <span className="font-sans text-2xl leading-tight font-bold tracking-tight tabular-nums text-foreground">
+                        <span className="font-sans text-2xl leading-tight font-bold tracking-tight text-foreground tabular-nums">
                             {flaggedCount}
                         </span>
                         <span className="text-xs text-muted-foreground">
@@ -264,8 +255,8 @@ export default function ApprovalsIndex({
                                 : 'Antrean persetujuan kosong'}
                         </p>
                         <p className="mt-1 text-xs text-muted-foreground">
-                            Konfirmasi pesanan di WA Chat Simulator agar
-                            pesanan masuk ke antrean ini.
+                            Konfirmasi pesanan di WA Chat Simulator agar pesanan
+                            masuk ke antrean ini.
                         </p>
                     </Card>
                 ) : (

@@ -35,7 +35,10 @@ export function buildClientPaginator<T>(
     };
 }
 
-function buildPageNumbers(current: number, last: number): Array<number | 'ellipsis'> {
+function buildPageNumbers(
+    current: number,
+    last: number,
+): Array<number | 'ellipsis'> {
     if (last <= 7) {
         return Array.from({ length: last }, (_, i) => i + 1);
     }

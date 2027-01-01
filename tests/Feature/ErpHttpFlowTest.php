@@ -4,13 +4,21 @@ use App\Enums\AgentTrigger;
 use App\Enums\OrderSource;
 use App\Enums\OrderStatus;
 use App\Jobs\RunFulfillmentAgent;
+use App\Models\AgentRun;
+use App\Models\AgentStep;
 use App\Models\AuditLog;
 use App\Models\Buyer;
+use App\Models\DeliveryOrder;
+use App\Models\GoodsReceipt;
 use App\Models\Invoice;
+use App\Models\Payment;
 use App\Models\Product;
 use App\Models\SalesOrder;
 use App\Models\SalesOrderItem;
+use App\Models\StockMovement;
+use App\Models\StockReservation;
 use App\Models\User;
+use App\Models\WaMessage;
 use App\Services\Agent\FulfillmentAgentOrchestrator;
 use App\Services\FulfillmentService;
 use App\Services\InventoryService;
@@ -667,9 +675,9 @@ test('manager can clear orders and queue from demo settings while preserving mas
     $productsBefore = Product::query()->count();
     $buyersBefore = Buyer::query()->count();
     $usersBefore = User::query()->count();
-    $receiptsBefore = \App\Models\GoodsReceipt::query()->count();
+    $receiptsBefore = GoodsReceipt::query()->count();
     $ordersBefore = SalesOrder::query()->count();
-    $receiptMovementsBefore = \App\Models\StockMovement::query()->where('ref_type', 'goods_receipt')->count();
+    $receiptMovementsBefore = StockMovement::query()->where('ref_type', 'goods_receipt')->count();
 
     expect($ordersBefore)->toBeGreaterThan(0);
 
@@ -680,19 +688,19 @@ test('manager can clear orders and queue from demo settings while preserving mas
 
     expect(SalesOrder::query()->count())->toBe(0)
         ->and(SalesOrderItem::query()->count())->toBe(0)
-        ->and(\App\Models\StockReservation::query()->count())->toBe(0)
-        ->and(\App\Models\StockMovement::query()->where('ref_type', 'sales_order')->count())->toBe(0)
-        ->and(\App\Models\WaMessage::query()->count())->toBe(0)
-        ->and(\App\Models\AgentRun::query()->count())->toBe(0)
-        ->and(\App\Models\AgentStep::query()->count())->toBe(0)
+        ->and(StockReservation::query()->count())->toBe(0)
+        ->and(StockMovement::query()->where('ref_type', 'sales_order')->count())->toBe(0)
+        ->and(WaMessage::query()->count())->toBe(0)
+        ->and(AgentRun::query()->count())->toBe(0)
+        ->and(AgentStep::query()->count())->toBe(0)
         ->and(Invoice::query()->count())->toBe(0)
-        ->and(\App\Models\Payment::query()->count())->toBe(0)
-        ->and(\App\Models\DeliveryOrder::query()->count())->toBe(0)
+        ->and(Payment::query()->count())->toBe(0)
+        ->and(DeliveryOrder::query()->count())->toBe(0)
         ->and(Product::query()->count())->toBe($productsBefore)
         ->and(Buyer::query()->count())->toBe($buyersBefore)
         ->and(User::query()->count())->toBe($usersBefore)
-        ->and(\App\Models\GoodsReceipt::query()->count())->toBe($receiptsBefore)
-        ->and(\App\Models\StockMovement::query()->where('ref_type', 'goods_receipt')->count())->toBe($receiptMovementsBefore)
+        ->and(GoodsReceipt::query()->count())->toBe($receiptsBefore)
+        ->and(StockMovement::query()->where('ref_type', 'goods_receipt')->count())->toBe($receiptMovementsBefore)
         ->and(AuditLog::query()->where('action', 'demo.clear_orders')->count())->toBe(1);
 });
 
@@ -707,7 +715,7 @@ test('staff can send outbound message to buyer from order detail page', function
         ->assertRedirect()
         ->assertSessionHas('success');
 
-    expect(\App\Models\WaMessage::query()
+    expect(WaMessage::query()
         ->where('sales_order_id', $order->id)
         ->where('direction', 'OUT')
         ->where('body', 'Halo, pesanan Anda sedang kami siapkan.')

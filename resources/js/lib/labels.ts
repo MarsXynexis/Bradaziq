@@ -204,9 +204,7 @@ export function formatDecisionSource(
     return DECISION_SOURCE_LABELS[source] ?? humanizeIdentifier(source);
 }
 
-export function formatInvoiceStatus(
-    status: string | null | undefined,
-): string {
+export function formatInvoiceStatus(status: string | null | undefined): string {
     if (!status) {
         return '-';
     }
@@ -214,9 +212,7 @@ export function formatInvoiceStatus(
     return INVOICE_STATUS_LABELS[status] ?? humanizeIdentifier(status);
 }
 
-export function formatMessageStatus(
-    status: string | null | undefined,
-): string {
+export function formatMessageStatus(status: string | null | undefined): string {
     if (!status) {
         return '-';
     }
@@ -258,9 +254,7 @@ export function formatToolName(toolName: string | null | undefined): string {
     return TOOL_NAME_LABELS[toolName] ?? humanizeIdentifier(toolName);
 }
 
-export function humanizeTechnicalText(
-    text: string | null | undefined,
-): string {
+export function humanizeTechnicalText(text: string | null | undefined): string {
     if (!text) {
         return '';
     }

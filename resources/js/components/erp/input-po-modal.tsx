@@ -171,7 +171,9 @@ export function InputPoModal({
                                     Pilih Mitra Pembeli
                                 </Label>
                                 <Select
-                                    value={uploadForm.data.buyer_id || '__auto__'}
+                                    value={
+                                        uploadForm.data.buyer_id || '__auto__'
+                                    }
                                     onValueChange={(value) =>
                                         uploadForm.setData(
                                             'buyer_id',
@@ -341,7 +343,9 @@ export function InputPoModal({
                                     Pilih Mitra Pembeli
                                 </Label>
                                 <Select
-                                    value={pasteForm.data.buyer_id || '__auto__'}
+                                    value={
+                                        pasteForm.data.buyer_id || '__auto__'
+                                    }
                                     onValueChange={(value) =>
                                         pasteForm.setData(
                                             'buyer_id',

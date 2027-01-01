@@ -162,7 +162,7 @@ export default function InventoryIndex({
             .sort((a, b) => {
                 const aWait = a.waiting_stock_qty ?? 0;
                 const bWait = b.waiting_stock_qty ?? 0;
-                if ((aWait > 0) !== (bWait > 0)) {
+                if (aWait > 0 !== bWait > 0) {
                     return bWait > 0 ? 1 : -1;
                 }
                 if (bWait !== aWait) {
@@ -254,7 +254,9 @@ export default function InventoryIndex({
                         <Button
                             key={item.id}
                             type="button"
-                            variant={activeTab === item.id ? 'default' : 'ghost'}
+                            variant={
+                                activeTab === item.id ? 'default' : 'ghost'
+                            }
                             size="sm"
                             role="tab"
                             aria-selected={activeTab === item.id}
@@ -642,11 +644,12 @@ export default function InventoryIndex({
                                             </tr>
                                         ) : (
                                             paginatedMovements.data.map((m) => {
-                                                const meta =
-                                                    MOVEMENT_META[m.type] ?? {
-                                                        label: m.type,
-                                                        tone: 'slate' as const,
-                                                    };
+                                                const meta = MOVEMENT_META[
+                                                    m.type
+                                                ] ?? {
+                                                    label: m.type,
+                                                    tone: 'slate' as const,
+                                                };
                                                 const isPos = m.qty > 0;
 
                                                 return (
@@ -654,7 +657,7 @@ export default function InventoryIndex({
                                                         key={m.id}
                                                         className="hover:bg-muted/20"
                                                     >
-                                                        <td className="px-5 py-3.5 text-xs text-muted-foreground whitespace-nowrap">
+                                                        <td className="px-5 py-3.5 text-xs whitespace-nowrap text-muted-foreground">
                                                             {formatDateTime(
                                                                 m.created_at,
                                                             )}

@@ -72,7 +72,10 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Pesanan Masuk', href: '/orders' },
 ];
 
-function computeDatePreset(preset: string): { date_from: string; date_to: string } {
+function computeDatePreset(preset: string): {
+    date_from: string;
+    date_to: string;
+} {
     if (preset === 'all') {
         return { date_from: '', date_to: '' };
     }
