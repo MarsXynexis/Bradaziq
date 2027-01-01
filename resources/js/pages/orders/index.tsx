@@ -104,7 +104,7 @@ export default function OrdersIndex({ orders, filters, statusCounts }: Props) {
     useLiveReload({
         only: ['orders', 'statusCounts', 'navCounts'],
         channelName: 'agent-feed',
-        intervalMs: 5000,
+        intervalMs: 30000,
     });
 
     const activeDatePreset = (() => {
@@ -307,7 +307,7 @@ export default function OrdersIndex({ orders, filters, statusCounts }: Props) {
                                         setPage(1);
                                     }}
                                     className={cn(
-                                        'h-8 rounded-[6px] px-3.5 text-xs font-medium',
+                                        'h-11 rounded-[6px] px-3.5 text-xs font-medium md:h-8',
                                         active
                                             ? 'bg-[#312E81] text-white hover:bg-[#1E1B4B] dark:bg-primary dark:text-primary-foreground'
                                             : 'text-muted-foreground hover:text-foreground',
@@ -462,7 +462,7 @@ export default function OrdersIndex({ orders, filters, statusCounts }: Props) {
                                                             );
                                                         }
 
-                                                        return '—';
+                                                        return '-';
                                                     })()}
                                                 </td>
                                                 <td className="px-3 py-3.5 text-center text-xs whitespace-nowrap text-muted-foreground">
@@ -483,7 +483,7 @@ export default function OrdersIndex({ orders, filters, statusCounts }: Props) {
                                                         }
                                                         size="sm"
                                                         className={cn(
-                                                            'h-8 rounded-[6px] px-3.5 text-xs font-medium',
+                                                            'h-11 rounded-[6px] px-3.5 text-xs font-medium md:h-8',
                                                             (order.status ===
                                                                 'PENDING_APPROVAL' ||
                                                                 order.status ===

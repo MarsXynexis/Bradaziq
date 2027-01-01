@@ -105,7 +105,7 @@ class FulfillmentAgentOrchestrator
 
                 if ($trigger === AgentTrigger::NEW_ORDER && $context->noOrderItemsFound && $order->status === OrderStatus::PROCESSING) {
                     $run->status = AgentRunStatus::COMPLETED;
-                    $run->summary = 'Pesan tidak berisi item pesanan — pesanan sementara dibersihkan.';
+                    $run->summary = 'Pesan tidak berisi item pesanan, pesanan sementara dibersihkan.';
                     $run->finished_at = Carbon::now();
                     $run->save();
 

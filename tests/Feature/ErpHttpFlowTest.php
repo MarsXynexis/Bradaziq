@@ -722,3 +722,37 @@ test('staff can send outbound message to buyer from order detail page', function
         ->exists())->toBeTrue()
         ->and(AuditLog::query()->where('action', 'order.message_sent')->count())->toBe(1);
 });
+
+test('clearOrdersAndQueue restores product on_hand deducted by shipped sales orders', function () {
+    $manager = User::query()->where('email', 'manager@bradaziq.test')->firstOrFail();
+    $product = Product::query()->where('sku', 'IND-GRG-40')->firstOrFail();
+    $order = SalesOrder::query()->firstOrFail();
+
+    $initialOnHand = $product->on_hand;
+    $existingNetQty = (int) StockMovement::query()
+        ->where('product_id', $product->id)
+        ->where('ref_type', 'sales_order')
+        ->sum('qty');
+    $product->on_hand = max(0, $initialOnHand - 15);
+    $product->save();
+
+    StockMovement::create([
+        'product_id' => $product->id,
+        'type' => 'OUT',
+        'qty' => -15,
+        'balance_after' => $product->on_hand,
+        'ref_type' => 'sales_order',
+        'ref_id' => $order->id,
+        'user_id' => $manager->id,
+        'note' => 'Pengiriman test order',
+    ]);
+
+    $this->actingAs($manager)
+        ->post('/demo/clear-orders')
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    expect(SalesOrder::query()->count())->toBe(0)
+        ->and(StockMovement::query()->where('ref_type', 'sales_order')->count())->toBe(0)
+        ->and($product->fresh()->on_hand)->toBe($initialOnHand - $existingNetQty);
+});

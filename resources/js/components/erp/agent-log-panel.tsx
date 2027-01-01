@@ -288,10 +288,10 @@ export function AgentLogPanel({
                                             )}
                                         />
                                         <div className="min-w-0 flex-1">
-                                            <div className="flex items-center justify-between gap-2">
+                                            <div className="flex min-w-0 items-center justify-between gap-2">
                                                 <span
                                                     className={cn(
-                                                        'truncate text-xs font-medium',
+                                                        'min-w-0 flex-1 truncate text-xs font-medium',
                                                         isWarning
                                                             ? 'text-[#92400E] dark:text-amber-300'
                                                             : 'text-foreground',
@@ -299,7 +299,7 @@ export function AgentLogPanel({
                                                 >
                                                     {label}
                                                 </span>
-                                                <span className="flex shrink-0 items-center gap-1">
+                                                <span className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
                                                     {isWarning && (
                                                         <PillBadge
                                                             tone="amber"
@@ -310,15 +310,21 @@ export function AgentLogPanel({
                                                     )}
                                                     {step.duration_ms !==
                                                         null && (
-                                                        <span className="tabular-data text-xs text-muted-foreground">
+                                                        <span className="tabular-data text-xs whitespace-nowrap text-muted-foreground">
                                                             {step.duration_ms}ms
                                                         </span>
                                                     )}
                                                     {hasJson &&
                                                         (isExpanded ? (
-                                                            <ChevronDown className="size-3 text-muted-foreground" />
+                                                            <ChevronDown
+                                                                className="size-3 text-muted-foreground"
+                                                                aria-hidden="true"
+                                                            />
                                                         ) : (
-                                                            <ChevronRight className="size-3 text-muted-foreground" />
+                                                            <ChevronRight
+                                                                className="size-3 text-muted-foreground"
+                                                                aria-hidden="true"
+                                                            />
                                                         ))}
                                                 </span>
                                             </div>

@@ -57,6 +57,24 @@ export function InputPoModal({
         }
     }, [open, initialMode]);
 
+    useEffect(() => {
+        if (!open) {
+            return;
+        }
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (
+                event.key === 'Escape' &&
+                !document.querySelector(
+                    '[data-slot="select-content"][data-state="open"]',
+                )
+            ) {
+                onOpenChange(false);
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [open, onOpenChange]);
+
     const uploadForm = useForm<{
         file: File | null;
         buyer_id: string;
@@ -108,7 +126,10 @@ export function InputPoModal({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="gap-0 overflow-hidden rounded-[14px] border-border p-0 sm:max-w-[580px]">
+            <DialogContent
+                onEscapeKeyDown={() => onOpenChange(false)}
+                className="gap-0 overflow-hidden rounded-[14px] border-border p-0 sm:max-w-[580px]"
+            >
                 <DialogHeader className="border-b border-border px-6 py-4 text-left">
                     <DialogTitle className="text-base font-bold text-foreground">
                         Input Pesanan Manual

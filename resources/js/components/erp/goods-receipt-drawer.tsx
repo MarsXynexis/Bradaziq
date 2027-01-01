@@ -1,5 +1,6 @@
 import { useForm } from '@inertiajs/react';
 import { Info, Plus, Trash2 } from 'lucide-react';
+import { useEffect } from 'react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -37,6 +38,24 @@ export function GoodsReceiptDrawer({
 }: Props) {
     const today = new Date().toISOString().slice(0, 10);
     const defaultRef = `GR-${today.replaceAll('-', '')}-001`;
+
+    useEffect(() => {
+        if (!open) {
+            return;
+        }
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (
+                event.key === 'Escape' &&
+                !document.querySelector(
+                    '[data-slot="select-content"][data-state="open"]',
+                )
+            ) {
+                onOpenChange(false);
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [open, onOpenChange]);
 
     const form = useForm<{
         ref_no: string;
@@ -94,7 +113,10 @@ export function GoodsReceiptDrawer({
 
     return (
         <Sheet open={open} onOpenChange={onOpenChange}>
-            <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-[520px]">
+            <SheetContent
+                onEscapeKeyDown={() => onOpenChange(false)}
+                className="flex w-full flex-col gap-0 p-0 sm:max-w-[520px]"
+            >
                 <SheetHeader className="shrink-0 border-b border-border px-6 py-4 text-left">
                     <SheetTitle className="text-base font-bold text-foreground">
                         Input Barang Masuk

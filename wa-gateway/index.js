@@ -116,7 +116,7 @@ async function startWhatsApp() {
         version,
         auth: state,
         logger: pino({ level: 'silent' }),
-        browser: ['Bradaziq ERP', 'Chrome', '1.0.0'],
+        browser: ['PasokIN ERP', 'Chrome', '1.0.0'],
         syncFullHistory: false,
     });
 

@@ -38,7 +38,7 @@ class RunFulfillmentAgent implements ShouldQueue
      */
     public function backoff(): array
     {
-        return [5, 15];
+        return [20, 45];
     }
 
     public function handle(FulfillmentAgentOrchestrator $orchestrator): void

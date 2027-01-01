@@ -133,7 +133,7 @@ export default function InventoryIndex({
     useLiveReload({
         only: ['products', 'movements', 'backorders', 'navCounts'],
         channelName: 'agent-feed',
-        intervalMs: 6000,
+        intervalMs: 30000,
         enabled: !receiptOpen && adjustProduct === null,
     });
 
@@ -232,7 +232,7 @@ export default function InventoryIndex({
                     </div>
                     <Button
                         type="button"
-                        className="h-9 rounded-[8px] bg-[#312E81] px-4 text-xs font-medium text-white hover:bg-[#1E1B4B] dark:bg-primary dark:text-primary-foreground"
+                        className="h-11 rounded-[8px] bg-[#312E81] px-4 text-xs font-medium text-white hover:bg-[#1E1B4B] md:h-9 dark:bg-primary dark:text-primary-foreground"
                         onClick={() => setReceiptOpen(true)}
                     >
                         <Plus className="size-4" aria-hidden="true" />

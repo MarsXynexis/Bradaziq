@@ -2,6 +2,7 @@
 
 namespace App\Services\Agent;
 
+use App\Enums\ReservationStatus;
 use App\Models\Product;
 use App\Services\ProductMatcherService;
 
@@ -17,7 +18,7 @@ class AvailabilityInquiryService
         'sis', 'om', 'di', 'gudang', 'sekarang', 'skrg', 'hari', 'ini', 'saat',
         'punya', 'jual', 'jualan', 'bisa', 'mohon', 'tolong', 'kalo', 'kalau',
         'produk', 'barang', 'item', 'untuk', 'yang', 'yg', 'dulu', 'saya', 'kami',
-        'kira', 'ketersediaan', 'tersediakah', 'kosong', 'habis', 'kah', 'halo',
+        'kira', 'ketersediaan', 'tersediakah', 'kosong', 'habis', 'halo',
         'hallo', 'hai', 'hi', 'helo', 'hello', 'permisi', 'punten', 'selamat',
         'pagi', 'siang', 'sore', 'malam', 'assalamualaikum', 'lagi', 'banget',
     ];
@@ -96,7 +97,12 @@ class AvailabilityInquiryService
             || ($best['score'] >= 0.55 && ($best['score'] - $secondScore) >= 0.15);
 
         if ($isConfidentSingle) {
-            $product = Product::query()->find($best['product_id']);
+            $product = Product::query()
+                ->withSum(
+                    ['activeReservations as active_reserved_qty' => fn ($q) => $q->where('status', ReservationStatus::ACTIVE)],
+                    'qty',
+                )
+                ->find($best['product_id']);
             if (! $product instanceof Product) {
                 return "Maaf, data produk \"{$query}\" tidak ditemukan saat ini.";
             }
@@ -106,6 +112,10 @@ class AvailabilityInquiryService
 
         $productIds = array_column($candidates, 'product_id');
         $products = Product::query()
+            ->withSum(
+                ['activeReservations as active_reserved_qty' => fn ($q) => $q->where('status', ReservationStatus::ACTIVE)],
+                'qty',
+            )
             ->whereIn('id', $productIds)
             ->get()
             ->keyBy('id');
@@ -194,6 +204,10 @@ class AvailabilityInquiryService
     private function buildGeneralCatalogReply(): string
     {
         $products = Product::query()
+            ->withSum(
+                ['activeReservations as active_reserved_qty' => fn ($q) => $q->where('status', ReservationStatus::ACTIVE)],
+                'qty',
+            )
             ->where('is_active', true)
             ->orderBy('name')
             ->limit(5)

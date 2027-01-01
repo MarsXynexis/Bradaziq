@@ -18,7 +18,7 @@ export function useLiveReload({
     only,
     channelName = 'agent-feed',
     eventName = '.agent.step.logged',
-    intervalMs = 5000,
+    intervalMs = 30000,
     enabled = true,
 }: UseLiveReloadOptions): void {
     const onlyRef = useRef(only);
@@ -32,10 +32,12 @@ export function useLiveReload({
             return;
         }
 
-        const triggerReload = () => {
+        const triggerReload = (fromPolling = false) => {
             if (
                 reloadingRef.current ||
-                document.visibilityState !== 'visible'
+                document.visibilityState !== 'visible' ||
+                (fromPolling &&
+                    document.querySelector('[role="dialog"]') !== null)
             ) {
                 return;
             }
@@ -81,7 +83,9 @@ export function useLiveReload({
         }
 
         const intervalId =
-            intervalMs > 0 ? setInterval(triggerReload, intervalMs) : null;
+            intervalMs > 0
+                ? setInterval(() => triggerReload(true), intervalMs)
+                : null;
 
         const handleVisibilityChange = () => {
             if (document.visibilityState === 'visible') {

@@ -8,6 +8,7 @@ use App\Enums\AgentTrigger;
 use App\Enums\AnomalyFlag;
 use App\Enums\BuyerDecision;
 use App\Enums\BuyerDecisionSource;
+use App\Enums\OrderSource;
 use App\Enums\OrderStatus;
 use App\Enums\ToolTier;
 use App\Exceptions\AgentLimitExceededException;
@@ -97,6 +98,7 @@ class FulfillmentToolRegistry
                     if (
                         $ctx->trigger === AgentTrigger::NEW_ORDER
                         && $ctx->order->raw_file_path === null
+                        && in_array($ctx->order->source, [OrderSource::WA_WEBHOOK, OrderSource::SIMULATOR], true)
                         && count($result['items']) === 0
                     ) {
                         $ctx->noOrderItemsFound = true;

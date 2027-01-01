@@ -1012,3 +1012,33 @@ test('orchestrator marks order AGENT_FAILED when LLM exits without saving a draf
         ->and($run->status)->toBe(AgentRunStatus::FAILED)
         ->and(AgentStep::query()->where('sales_order_id', $order->id)->where('tool_name', 'incomplete_run_guard')->exists())->toBeTrue();
 });
+
+test('manual PASTE order with zero extracted items is not deleted and transitions to AGENT_FAILED', function () {
+    $buyer = Buyer::query()->firstOrFail();
+    $order = SalesOrder::create([
+        'order_code' => 'SO-PASTE-EMPTY-01',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::PASTE,
+        'raw_text' => 'catatan kosong tanpa item',
+        'status' => OrderStatus::RECEIVED,
+        'revision' => 1,
+        'total_amount' => 0,
+    ]);
+
+    Http::fake([
+        'generativelanguage.googleapis.com/*' => Http::sequence()
+            ->push(geminiFunctionCallResponse('extract_order_entities', []))
+            ->push(geminiTextResponse(json_encode([
+                'buyer_hint' => null,
+                'items' => [],
+                'notes' => 'Tidak ada item terdeteksi',
+            ]), 80, 30))
+            ->push(geminiTextResponse('Tidak ditemukan item pesanan.')),
+    ]);
+
+    $run = app(FulfillmentAgentOrchestrator::class)->run($order, AgentTrigger::NEW_ORDER);
+
+    expect($order->fresh())->not->toBeNull()
+        ->and($order->fresh()->status)->toBe(OrderStatus::AGENT_FAILED)
+        ->and($run->status)->toBe(AgentRunStatus::FAILED);
+});

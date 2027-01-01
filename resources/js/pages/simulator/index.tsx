@@ -77,7 +77,7 @@ export default function SimulatorIndex({
     useLiveReload({
         only: ['buyers', 'messages', 'activeOrder', 'navCounts'],
         channelName: activeOrder ? `orders.${activeOrder.id}` : 'agent-feed',
-        intervalMs: 4000,
+        intervalMs: 15000,
     });
 
     const form = useForm<{ text: string; button_payload: string }>({
@@ -326,7 +326,7 @@ export default function SimulatorIndex({
                                                             >
                                                                 {isIn
                                                                     ? `${selectedBuyer.store_name} (Pelanggan)`
-                                                                    : 'Pasokin (Supplier)'}
+                                                                    : 'PasokIN (Supplier)'}
                                                             </span>
                                                             <span className="tabular-data text-muted-foreground">
                                                                 {formatTimeOnly(
@@ -451,7 +451,7 @@ export default function SimulatorIndex({
                                             }
                                             placeholder="Tulis pesan WhatsApp masuk atau balasan..."
                                             aria-label="Ketik pesan simulasi"
-                                            className="h-9 flex-1 rounded-[8px] text-xs"
+                                            className="h-11 flex-1 rounded-[8px] text-xs md:h-9"
                                         />
                                         <Button
                                             type="submit"
@@ -459,7 +459,7 @@ export default function SimulatorIndex({
                                                 form.processing ||
                                                 !form.data.text.trim()
                                             }
-                                            className="h-9 rounded-[8px] bg-[#312E81] px-3.5 text-xs font-medium text-white hover:bg-[#1E1B4B] dark:bg-primary dark:text-primary-foreground"
+                                            className="h-11 rounded-[8px] bg-[#312E81] px-3.5 text-xs font-medium text-white hover:bg-[#1E1B4B] md:h-9 dark:bg-primary dark:text-primary-foreground"
                                         >
                                             Kirim
                                             <Send

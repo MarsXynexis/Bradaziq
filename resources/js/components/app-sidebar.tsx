@@ -179,7 +179,7 @@ export function AppSidebar() {
                                     className={cn(
                                         'tabular-data top-1/2 right-2 flex h-5 min-w-5 -translate-y-1/2 items-center justify-center rounded-full border p-0 font-mono text-xs leading-none font-semibold transition-colors duration-200 peer-data-[size=default]/menu-button:top-1/2 peer-data-[size=lg]/menu-button:top-1/2 peer-data-[size=sm]/menu-button:top-1/2',
                                         active
-                                            ? 'border-[#312E81]/30 bg-[#EEF2FF] text-[#312E81] peer-hover/menu-button:text-[#312E81]'
+                                            ? 'border-[#312E81]/30 bg-[#EEF2FF] text-[#312E81] peer-hover/menu-button:text-[#312E81] peer-data-[active=true]/menu-button:text-[#312E81]'
                                             : 'border-[#FDE68A]/60 bg-[#FDE68A]/10 text-[#FDE68A] peer-hover/menu-button:text-[#FDE68A]',
                                     )}
                                 >
@@ -220,6 +220,7 @@ export function AppSidebar() {
                         onClick={toggleSidebar}
                         tabIndex={isCollapsedDesktop ? -1 : undefined}
                         aria-label="Tutup menu navigasi"
+                        aria-expanded={!isCollapsedDesktop}
                         className="hidden size-7 shrink-0 items-center justify-center rounded-[6px] text-[#C7D2FE] transition-colors duration-200 hover:bg-white/10 hover:text-white md:flex"
                     >
                         <PanelLeftClose className="size-4" aria-hidden="true" />
@@ -399,11 +400,12 @@ export function AppSidebar() {
                                             }
                                             onClick={toggleSidebar}
                                             aria-label="Buka menu navigasi"
+                                            aria-expanded={!isCollapsedDesktop}
                                             className="flex size-8 items-center justify-center rounded-[8px] bg-[#312E81] transition-[background-color,opacity,transform] duration-300 ease-in-out hover:opacity-90"
                                         >
                                             <img
                                                 src="/images/pasokin-logo.svg"
-                                                alt="Logo PasokIn"
+                                                alt="Logo PasokIN"
                                                 width={25}
                                                 height={18}
                                                 className="h-[18px] w-[25px] shrink-0 brightness-0 invert"

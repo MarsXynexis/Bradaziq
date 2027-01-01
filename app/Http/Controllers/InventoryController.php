@@ -115,7 +115,7 @@ class InventoryController extends Controller
         }
 
         $movements = $movementsQuery
-            ->paginate(200, ['*'], 'movements_page')
+            ->paginate(50, ['*'], 'movements_page')
             ->withQueryString()
             ->through(fn (StockMovement $movement): array => [
                 'id' => $movement->id,

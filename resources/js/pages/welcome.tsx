@@ -41,11 +41,11 @@ export default function Welcome() {
 
                         <div className="flex items-center gap-2">
                             {isAuthenticated ? (
-                                <Button asChild className="min-h-[40px]">
+                                <Button asChild className="min-h-[44px]">
                                     <Link href="/dashboard">Buka Dasbor</Link>
                                 </Button>
                             ) : (
-                                <Button asChild className="min-h-[40px]">
+                                <Button asChild className="min-h-[44px]">
                                     <Link href="/login">Masuk ke Sistem</Link>
                                 </Button>
                             )}

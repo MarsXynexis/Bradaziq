@@ -179,7 +179,7 @@ test('simulator endpoint does not create an order for pure greeting text', funct
     $this->actingAs($manager)
         ->post("/simulator/{$buyer->id}/messages", ['text' => 'Halo admin'])
         ->assertRedirect("/simulator?buyer={$buyer->id}")
-        ->assertSessionHas('success', 'Pesan terdeteksi bukan pesanan — tidak dimasukkan ke Pesanan Masuk.');
+        ->assertSessionHas('success', 'Pesan terdeteksi bukan pesanan, sehingga tidak dimasukkan ke Pesanan Masuk.');
 
     expect(SalesOrder::query()->count())->toBe($ordersBefore);
     Bus::assertNotDispatched(RunFulfillmentAgent::class);

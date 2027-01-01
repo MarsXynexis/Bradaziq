@@ -4,7 +4,7 @@ export default function AppLogo() {
             <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-white pl-px">
                 <img
                     src="/images/pasokin-logo.svg"
-                    alt="Logo PasokIn"
+                    alt="Logo PasokIN"
                     width={26}
                     height={19}
                     className="h-[19px] w-[26px] shrink-0"

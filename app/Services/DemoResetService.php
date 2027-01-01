@@ -133,6 +133,30 @@ class DemoResetService
                 Invoice::query()->delete();
                 DeliveryOrder::query()->delete();
                 StockReservation::query()->delete();
+
+                $salesOrderMovements = StockMovement::query()
+                    ->where('ref_type', 'sales_order')
+                    ->selectRaw('product_id, SUM(qty) as net_qty')
+                    ->groupBy('product_id')
+                    ->pluck('net_qty', 'product_id');
+
+                if ($salesOrderMovements->isNotEmpty()) {
+                    $productIds = $salesOrderMovements->keys()->map(fn ($id): int => (int) $id)->sort()->values()->all();
+                    $products = Product::query()
+                        ->whereIn('id', $productIds)
+                        ->orderBy('id')
+                        ->lockForUpdate()
+                        ->get();
+
+                    foreach ($products as $product) {
+                        $netQty = (int) ($salesOrderMovements[$product->id] ?? 0);
+                        if ($netQty !== 0) {
+                            $product->on_hand = max(0, $product->on_hand - $netQty);
+                            $product->save();
+                        }
+                    }
+                }
+
                 StockMovement::query()->where('ref_type', 'sales_order')->delete();
                 SalesOrderItem::query()->delete();
                 SalesOrder::query()->whereNotNull('parent_order_id')->update(['parent_order_id' => null]);

@@ -160,7 +160,7 @@ export default function OrderShow({
     useLiveReload({
         only: ['order', 'navCounts'],
         channelName: `orders.${order.id}`,
-        intervalMs: 4000,
+        intervalMs: 15000,
     });
     const [approving, setApproving] = useState(false);
     const [rejectOpen, setRejectOpen] = useState(false);
@@ -671,7 +671,7 @@ export default function OrderShow({
                                                                             >
                                                                                 {isIn
                                                                                     ? `${order.buyer?.store_name ?? 'Pembeli'} (Pelanggan)`
-                                                                                    : 'Pasokin (Supplier)'}
+                                                                                    : 'PasokIN (Supplier)'}
                                                                             </span>
                                                                             <span
                                                                                 className="tabular-data shrink-0 text-muted-foreground"
@@ -824,7 +824,9 @@ export default function OrderShow({
                                                 <img
                                                     src={order.raw_file_url}
                                                     alt={`Lampiran Nota ${order.order_code}`}
-                                                    className="max-h-72 w-auto rounded border border-border object-contain"
+                                                    width={640}
+                                                    height={480}
+                                                    className="aspect-[4/3] max-h-72 w-full rounded border border-border object-contain"
                                                 />
                                             ) : (
                                                 <iframe
@@ -1207,7 +1209,7 @@ export default function OrderShow({
                                                 Alamat Pengiriman
                                             </dt>
                                             <dd className="mt-0.5 text-xs leading-relaxed text-foreground">
-                                                {order.buyer.address || '—'}
+                                                {order.buyer.address || '-'}
                                             </dd>
                                         </div>
                                         <div className="min-w-0">
@@ -1241,28 +1243,28 @@ export default function OrderShow({
                                 </p>
                             ) : (
                                 <div className="overflow-x-auto">
-                                    <table className="w-full min-w-[620px] text-left text-sm">
+                                    <table className="w-full min-w-[540px] text-left text-sm">
                                         <thead className="border-b border-border bg-muted/30 text-xs font-medium tracking-wide text-muted-foreground uppercase">
                                             <tr>
-                                                <th className="py-2.5 pr-2.5 pl-5">
+                                                <th className="py-2.5 pr-2 pl-4">
                                                     Kode & Produk
                                                 </th>
-                                                <th className="px-2.5 py-2.5 text-center">
+                                                <th className="px-2 py-2.5 text-center">
                                                     Skor Cocok
                                                 </th>
-                                                <th className="px-2.5 py-2.5 text-right">
+                                                <th className="px-2 py-2.5 text-right">
                                                     Diminta
                                                 </th>
-                                                <th className="min-w-[110px] px-2.5 py-2.5 text-right whitespace-nowrap">
+                                                <th className="min-w-[84px] px-2 py-2.5 text-right whitespace-nowrap">
                                                     Tersedia
                                                 </th>
-                                                <th className="px-2.5 py-2.5 text-center">
+                                                <th className="px-2 py-2.5 text-center">
                                                     Jumlah Disetujui
                                                 </th>
-                                                <th className="px-2.5 py-2.5 text-right">
+                                                <th className="px-2 py-2.5 text-right">
                                                     Harga Satuan
                                                 </th>
-                                                <th className="py-2.5 pr-5 pl-2.5 text-right">
+                                                <th className="py-2.5 pr-4 pl-2 text-right">
                                                     Subtotal
                                                 </th>
                                             </tr>
@@ -1283,7 +1285,7 @@ export default function OrderShow({
                                                 return (
                                                     <Fragment key={item.id}>
                                                         <tr>
-                                                            <td className="py-3.5 pr-2.5 pl-5">
+                                                            <td className="py-3.5 pr-2 pl-4">
                                                                 <p className="font-mono text-xs text-muted-foreground">
                                                                     {item.sku ??
                                                                         'BELUM DIPETAKAN'}
@@ -1305,18 +1307,18 @@ export default function OrderShow({
                                                                     </PillBadge>
                                                                 )}
                                                             </td>
-                                                            <td className="tabular-data px-2.5 py-3.5 text-center text-xs text-muted-foreground">
+                                                            <td className="tabular-data px-2 py-3.5 text-center text-xs text-muted-foreground">
                                                                 {item.match_score !==
                                                                 null
                                                                     ? `${Math.round(item.match_score * 100)}%`
                                                                     : '-'}
                                                             </td>
-                                                            <td className="tabular-data px-2.5 py-3.5 text-right text-xs text-foreground">
+                                                            <td className="tabular-data px-2 py-3.5 text-right text-xs text-foreground">
                                                                 {
                                                                     item.requested_qty
                                                                 }
                                                             </td>
-                                                            <td className="tabular-data min-w-[110px] px-2.5 py-3.5 text-right text-xs whitespace-nowrap">
+                                                            <td className="tabular-data min-w-[84px] px-2 py-3.5 text-right text-xs whitespace-nowrap">
                                                                 <span
                                                                     className={cn(
                                                                         'font-semibold',
@@ -1340,11 +1342,11 @@ export default function OrderShow({
                                                                     </span>
                                                                 )}
                                                             </td>
-                                                            <td className="px-2.5 py-3.5 text-center">
+                                                            <td className="px-2 py-3.5 text-center">
                                                                 {isPendingApproval &&
                                                                 canApprove ? (
                                                                     <div className="inline-flex flex-col items-center gap-1">
-                                                                        <div className="inline-flex items-center rounded-[8px] border border-border bg-card">
+                                                                        <div className="inline-flex items-center rounded-[8px] border border-border bg-card focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/40">
                                                                             <button
                                                                                 type="button"
                                                                                 aria-label={`Kurangi jumlah ${item.raw_name}`}
@@ -1361,7 +1363,10 @@ export default function OrderShow({
                                                                                 }
                                                                                 className="flex h-8 w-7 items-center justify-center rounded-l-[7px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
                                                                             >
-                                                                                <Minus className="size-3" />
+                                                                                <Minus
+                                                                                    className="size-3"
+                                                                                    aria-hidden="true"
+                                                                                />
                                                                             </button>
                                                                             <input
                                                                                 type="number"
@@ -1390,7 +1395,7 @@ export default function OrderShow({
                                                                                             0,
                                                                                     )
                                                                                 }
-                                                                                className="tabular-data h-8 w-12 [appearance:textfield] border-x border-border bg-transparent text-center text-xs font-semibold text-foreground outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                                                                className="tabular-data h-8 w-11 [appearance:textfield] border-x border-border bg-transparent text-center text-xs font-semibold text-foreground outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                                                                             />
                                                                             <button
                                                                                 type="button"
@@ -1408,7 +1413,10 @@ export default function OrderShow({
                                                                                 }
                                                                                 className="flex h-8 w-7 items-center justify-center rounded-r-[7px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
                                                                             >
-                                                                                <Plus className="size-3" />
+                                                                                <Plus
+                                                                                    className="size-3"
+                                                                                    aria-hidden="true"
+                                                                                />
                                                                             </button>
                                                                         </div>
                                                                     </div>
@@ -1419,12 +1427,12 @@ export default function OrderShow({
                                                                     </span>
                                                                 )}
                                                             </td>
-                                                            <td className="tabular-data px-2.5 py-3.5 text-right text-xs whitespace-nowrap text-muted-foreground">
+                                                            <td className="tabular-data px-2 py-3.5 text-right text-xs whitespace-nowrap text-muted-foreground">
                                                                 {formatRupiah(
                                                                     item.unit_price,
                                                                 )}
                                                             </td>
-                                                            <td className="tabular-data py-3.5 pr-5 pl-2.5 text-right text-xs font-semibold whitespace-nowrap text-foreground">
+                                                            <td className="tabular-data py-3.5 pr-4 pl-2 text-right text-xs font-semibold whitespace-nowrap text-foreground">
                                                                 {formatRupiah(
                                                                     currentQty *
                                                                         item.unit_price,

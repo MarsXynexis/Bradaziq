@@ -18,7 +18,7 @@ export default function AuthSimpleLayout({
                     <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-[8px] bg-[#312E81]">
                         <img
                             src="/images/pasokin-logo.svg"
-                            alt="Logo PasokIn"
+                            alt="Logo PasokIN"
                             width={26}
                             height={19}
                             className="h-[19px] w-[26px] shrink-0 brightness-0 invert"
@@ -49,7 +49,7 @@ export default function AuthSimpleLayout({
                 </main>
 
                 <p className="mt-5 text-center text-xs text-muted-foreground">
-                    © 2026 Pasokin · Pengelolaan Pesanan & Stok Distributor
+                    © 2026 PasokIN · Pengelolaan Pesanan & Stok Distributor
                 </p>
             </div>
         </div>
