@@ -45,6 +45,7 @@ return [
     'baileys' => [
         'url' => rtrim((string) env('BAILEYS_GATEWAY_URL', 'http://127.0.0.1:3001'), '/'),
         'secret' => env('BAILEYS_GATEWAY_SECRET', 'local-baileys-secret'),
+        'use_buttons' => filter_var(env('BAILEYS_USE_BUTTONS', true), FILTER_VALIDATE_BOOLEAN),
     ],
 
     'meta_wa' => [

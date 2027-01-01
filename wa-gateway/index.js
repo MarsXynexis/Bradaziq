@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import makeWASocket, {
     DisconnectReason,
     fetchLatestBaileysVersion,
+    getInteractiveResponse,
     useMultiFileAuthState,
 } from '@whiskeysockets/baileys';
 import pino from 'pino';
@@ -100,8 +101,11 @@ async function forwardToLaravel(payload) {
         });
 
         const text = await res.text();
+        const btnInfo = payload.button_payload
+            ? ` [btn=${payload.button_payload}]`
+            : '';
         console.log(
-            `[IN -> Laravel] ${payload.from}: "${payload.text}" => HTTP ${res.status} ${text}`,
+            `[IN -> Laravel] ${payload.from}: "${payload.text}"${btnInfo} => HTTP ${res.status} ${text}`,
         );
     } catch (err) {
         console.error('[IN -> Laravel] Gagal meneruskan pesan:', err.message);
@@ -187,8 +191,19 @@ async function startWhatsApp() {
             if (remoteJid === 'status@broadcast' || remoteJid.endsWith('@g.us'))
                 continue;
 
-            const text = extractText(msg.message).trim();
-            if (!text) continue;
+            const interactive = getInteractiveResponse(msg);
+            const buttonPayload =
+                typeof interactive?.id === 'string'
+                    ? interactive.id.trim()
+                    : '';
+            const interactiveText =
+                typeof interactive?.text === 'string'
+                    ? interactive.text.trim()
+                    : typeof interactive?.title === 'string'
+                      ? interactive.title.trim()
+                      : '';
+            const text = extractText(msg.message).trim() || interactiveText;
+            if (!text && !buttonPayload) continue;
 
             const from = await extractPhoneNumber(msg.key);
             if (!from) {
@@ -201,12 +216,14 @@ async function startWhatsApp() {
 
             await forwardToLaravel({
                 from,
-                text,
+                text: text || buttonPayload,
+                button_payload: buttonPayload || null,
                 message_id: msg.key.id || null,
                 raw: {
                     remoteJid,
                     pushName: msg.pushName || null,
                     timestamp: msg.messageTimestamp || null,
+                    interactive_type: interactive?.type || null,
                 },
             });
         }
@@ -268,6 +285,20 @@ const server = http.createServer(async (req, res) => {
             const body = await readJsonBody(req);
             const digits = String(body.to || '').replace(/\D+/g, '');
             const text = String(body.text || '').trim();
+            const buttons = Array.isArray(body.buttons)
+                ? body.buttons
+                      .map((b) => ({
+                          id: String(b?.id ?? '').trim(),
+                          text: String(b?.title ?? b?.text ?? '')
+                              .trim()
+                              .slice(0, 20),
+                      }))
+                      .filter((b) => b.id && b.text)
+                      .slice(0, 3)
+                : [];
+            const footer = String(body.footer || '').trim();
+            const fallbackText =
+                String(body.fallback_text || '').trim() || text;
 
             if (!digits || !text) {
                 res.writeHead(422);
@@ -281,13 +312,39 @@ const server = http.createServer(async (req, res) => {
             }
 
             const jid = `${digits}@s.whatsapp.net`;
-            const sent = await sock.sendMessage(jid, { text });
+            let sent = null;
+            let mode = 'text';
+
+            if (buttons.length > 0) {
+                try {
+                    sent = await sock.sendMessage(jid, {
+                        replyButtons: {
+                            body: text,
+                            ...(footer ? { footer } : {}),
+                            buttons,
+                        },
+                    });
+                    mode = 'reply_buttons';
+                } catch (btnErr) {
+                    console.warn(
+                        '[Laravel -> OUT] Gagal kirim replyButtons, fallback ke teks:',
+                        btnErr?.message || btnErr,
+                    );
+                    sent = await sock.sendMessage(jid, { text: fallbackText });
+                    mode = 'text_fallback';
+                }
+            } else {
+                sent = await sock.sendMessage(jid, { text });
+            }
+
             console.log(
-                `[Laravel -> OUT] ${digits}: terkirim (id=${sent?.key?.id || '-'})`,
+                `[Laravel -> OUT] ${digits}: terkirim (${mode}, id=${sent?.key?.id || '-'})`,
             );
 
             res.writeHead(200);
-            res.end(JSON.stringify({ ok: true, id: sent?.key?.id || null }));
+            res.end(
+                JSON.stringify({ ok: true, id: sent?.key?.id || null, mode }),
+            );
         } catch (err) {
             console.error('[Laravel -> OUT] Gagal kirim pesan:', err);
             res.writeHead(500);

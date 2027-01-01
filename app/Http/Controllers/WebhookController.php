@@ -110,17 +110,22 @@ class WebhookController extends Controller
 
         $from = trim((string) $request->input('from', ''));
         $text = trim((string) $request->input('text', ''));
+        $incomingButtonPayload = trim((string) $request->input('button_payload', ''));
         $waMessageId = $request->input('message_id');
         $raw = $request->input('raw');
 
-        if ($from === '' || $text === '') {
+        if ($from === '' || ($text === '' && $incomingButtonPayload === '')) {
             return response()->json(['ok' => true, 'ignored' => true]);
         }
 
+        $buttonPayload = $incomingButtonPayload !== ''
+            ? $incomingButtonPayload
+            : $this->resolveBaileysButtonPayload($text);
+
         $router->handleInbound(
             senderPhone: $from,
-            text: $text,
-            buttonPayload: $this->resolveBaileysButtonPayload($text),
+            text: $text !== '' ? $text : null,
+            buttonPayload: $buttonPayload,
             channel: MessageChannel::META,
             waMessageId: is_string($waMessageId) && $waMessageId !== '' ? $waMessageId : null,
             rawPayload: is_array($raw) ? $raw : $request->all(),

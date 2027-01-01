@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\AgentTrigger;
+use App\Enums\BuyerChannel;
 use App\Enums\OrderSource;
 use App\Enums\OrderStatus;
 use App\Jobs\RunFulfillmentAgent;
@@ -22,6 +23,7 @@ use App\Models\WaMessage;
 use App\Services\Agent\FulfillmentAgentOrchestrator;
 use App\Services\FulfillmentService;
 use App\Services\InventoryService;
+use App\Services\WhatsAppService;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
@@ -755,4 +757,85 @@ test('clearOrdersAndQueue restores product on_hand deducted by shipped sales ord
     expect(SalesOrder::query()->count())->toBe(0)
         ->and(StockMovement::query()->where('ref_type', 'sales_order')->count())->toBe(0)
         ->and($product->fresh()->on_hand)->toBe($initialOnHand - $existingNetQty);
+});
+
+test('baileys sendInteractiveButtons sends replyButtons payload when enabled and text fallback when disabled', function () {
+    config()->set('services.wa_provider', 'baileys');
+    config()->set('services.baileys.url', 'http://wa-gateway:3001');
+    config()->set('services.baileys.secret', 'test-baileys-secret');
+
+    $buyer = Buyer::query()->where('store_name', 'Toko Sumber Rejeki')->firstOrFail();
+    $buyer->channel = BuyerChannel::WHATSAPP;
+    $buyer->save();
+    $order = SalesOrder::query()->firstOrFail();
+    $buttons = [
+        ['id' => 'CONFIRM', 'title' => 'Konfirmasi'],
+        ['id' => 'CANCEL_ALL', 'title' => 'Batalkan'],
+    ];
+
+    Http::fake([
+        'http://wa-gateway:3001/send' => Http::sequence()
+            ->push(['ok' => true, 'id' => 'BAE-OUT-1', 'mode' => 'reply_buttons'], 200)
+            ->push(['ok' => true, 'id' => 'BAE-OUT-2', 'mode' => 'text'], 200),
+    ]);
+
+    config()->set('services.baileys.use_buttons', true);
+    $msgWithButtons = app(WhatsAppService::class)->sendInteractiveButtons($buyer, 'Konfirmasi pesanan SO-001', $buttons, $order);
+
+    config()->set('services.baileys.use_buttons', false);
+    $msgTextOnly = app(WhatsAppService::class)->sendInteractiveButtons($buyer, 'Konfirmasi pesanan SO-002', $buttons, $order);
+
+    expect($msgWithButtons->status->value)->toBe('SENT')
+        ->and($msgWithButtons->body)->toBe('Konfirmasi pesanan SO-001')
+        ->and($msgTextOnly->status->value)->toBe('SENT')
+        ->and($msgTextOnly->body)->toContain('Balas pesan ini dengan salah satu pilihan:');
+
+    $recorded = Http::recorded();
+    expect($recorded)->toHaveCount(2);
+
+    $firstPayload = $recorded[0][0]->data();
+    expect($recorded[0][0]->url())->toBe('http://wa-gateway:3001/send')
+        ->and($firstPayload['text'])->toBe('Konfirmasi pesanan SO-001')
+        ->and($firstPayload['footer'])->toBe('PasokIN ERP')
+        ->and((string) $firstPayload['fallback_text'])->toContain('- Konfirmasi')
+        ->and($firstPayload['buttons'])->toBe([
+            ['id' => 'CONFIRM', 'title' => 'Konfirmasi'],
+            ['id' => 'CANCEL_ALL', 'title' => 'Batalkan'],
+        ]);
+
+    $secondPayload = $recorded[1][0]->data();
+    expect($recorded[1][0]->url())->toBe('http://wa-gateway:3001/send')
+        ->and($secondPayload)->not->toHaveKey('buttons')
+        ->and((string) $secondPayload['text'])->toContain('- Konfirmasi')
+        ->and((string) $secondPayload['text'])->toContain('- Batalkan');
+});
+
+test('baileys webhook accepts explicit button_payload from native reply button click', function () {
+    Bus::fake([RunFulfillmentAgent::class]);
+    config()->set('services.baileys.secret', 'test-baileys-secret');
+
+    $buyer = Buyer::query()->where('store_name', 'Toko Sumber Rejeki')->firstOrFail();
+    $order = SalesOrder::create([
+        'order_code' => 'SO-BAE-CONFIRM-01',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::WA_WEBHOOK,
+        'status' => OrderStatus::AWAITING_BUYER,
+        'revision' => 1,
+        'total_amount' => 116000,
+    ]);
+
+    $this->withHeader('X-Baileys-Secret', 'test-baileys-secret')
+        ->postJson('/webhooks/baileys', [
+            'from' => ltrim($buyer->phone, '+'),
+            'text' => 'Konfirmasi',
+            'button_payload' => 'CONFIRM',
+            'message_id' => 'BAE-NATIVE-BTN-001',
+        ])
+        ->assertOk()
+        ->assertJson(['ok' => true]);
+
+    expect($order->fresh()->status)->toBe(OrderStatus::PENDING_APPROVAL)
+        ->and($order->fresh()->buyer_decision?->value)->toBe('CONFIRM')
+        ->and($order->fresh()->buyer_decision_source?->value)->toBe('BUTTON');
+    Bus::assertNotDispatched(RunFulfillmentAgent::class);
 });
