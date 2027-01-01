@@ -4,9 +4,13 @@ namespace App\Services;
 
 use App\Models\Invoice;
 use App\Models\SalesOrder;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
+use Throwable;
 
 class MidtransService
 {
@@ -65,9 +69,7 @@ class MidtransService
         ];
 
         /** @var Response $response */
-        $response = Http::withBasicAuth($serverKey, '')
-            ->acceptJson()
-            ->timeout(15)
+        $response = $this->httpClient($serverKey)
             ->post("{$this->snapBaseUrl()}/transactions", $payload);
 
         if (! $response->successful()) {
@@ -120,9 +122,7 @@ class MidtransService
         }
 
         /** @var Response $response */
-        $response = Http::withBasicAuth($serverKey, '')
-            ->acceptJson()
-            ->timeout(15)
+        $response = $this->httpClient($serverKey)
             ->get("{$this->apiBaseUrl()}/v2/{$orderId}/status");
 
         if (! $response->successful()) {
@@ -132,6 +132,20 @@ class MidtransService
         $json = $response->json();
 
         return is_array($json) ? $json : [];
+    }
+
+    private function httpClient(string $serverKey): PendingRequest
+    {
+        return Http::withBasicAuth($serverKey, '')
+            ->acceptJson()
+            ->timeout(15)
+            ->retry(
+                3,
+                800,
+                fn (Throwable $e, PendingRequest $request): bool => $e instanceof ConnectionException
+                    || ($e instanceof RequestException && $e->response->serverError()),
+                throw: false,
+            );
     }
 
     private function snapBaseUrl(): string
