@@ -233,7 +233,7 @@ class InventoryService
                     'ref_type' => 'sales_order',
                     'ref_id' => $order->id,
                     'user_id' => $actor?->id,
-                    'note' => "Pembayaran lunas {$order->order_code}",
+                    'note' => "Pengiriman pesanan {$order->order_code}",
                 ]);
             }
         });

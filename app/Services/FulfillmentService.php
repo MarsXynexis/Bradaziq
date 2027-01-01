@@ -523,7 +523,7 @@ class FulfillmentService
                 ]);
             }
 
-            $this->inventory->consumeReservationsAndDeductStock($so, $actor);
+            $this->inventory->promoteSoftToHardReservations($so, null);
 
             $lockedInvoice->status = InvoiceStatus::PAID;
             $lockedInvoice->paid_at = Carbon::now();
@@ -566,9 +566,9 @@ class FulfillmentService
             $order,
             AgentStepKind::SYSTEM_ACTION,
             AgentStepStatus::SUCCESS,
-            toolName: 'deduct_stock',
+            toolName: 'lock_stock',
             toolTier: ToolTier::EXECUTE,
-            outputSummary: "Pembayaran lunas{$demoTag}. Stok fisik dipotong atomik.",
+            outputSummary: "Pembayaran lunas{$demoTag}. Stok terkunci menunggu pengiriman.",
             outputJson: ['transaction_id' => $transactionId, 'is_demo' => $isDemo],
             actor: $actor,
         );
@@ -673,6 +673,8 @@ class FulfillmentService
                 throw new DomainException('Hanya pesanan berstatus PAID yang dapat ditandai dikirim.');
             }
 
+            $this->inventory->consumeReservationsAndDeductStock($so, $actor);
+
             $so->status = OrderStatus::SHIPPED;
             $so->save();
 
@@ -701,7 +703,7 @@ class FulfillmentService
             AgentStepStatus::SUCCESS,
             toolName: 'mark_shipped',
             toolTier: ToolTier::EXECUTE,
-            outputSummary: "Pesanan ditandai dikirim oleh {$actor->name}.",
+            outputSummary: "Pesanan ditandai dikirim oleh {$actor->name}. Stok fisik dipotong atomik.",
             actor: $actor,
         );
 

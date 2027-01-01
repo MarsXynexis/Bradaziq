@@ -34,7 +34,7 @@ configureEcho({
     enabledTransports: ['ws', 'wss'],
 });
 
-const appName = import.meta.env.VITE_APP_NAME || 'NusaSupply ERP';
+const appName = import.meta.env.VITE_APP_NAME || 'PasokIN ERP';
 
 void createInertiaApp({
     title: (title) =>
@@ -45,6 +45,8 @@ void createInertiaApp({
                 return null;
             case name.startsWith('auth/'):
                 return AuthLayout;
+            case name === 'settings/profile':
+                return AppLayout;
             case name.startsWith('settings/'):
                 return [AppLayout, SettingsLayout];
             default:

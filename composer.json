@@ -57,7 +57,7 @@
         ],
         "dev": [
             "Composer\\Config::disableProcessTimeout",
-            "@php artisan dev"
+            "npx concurrently -c \"#93c5fd,#c4b5fd,#fb7185,#fdba74\" \"php artisan reverb:start\" \"php artisan serve\" \"php artisan queue:listen --queue=agent,default --tries=1 --timeout=0\" \"npm run dev\" --names=reverb,server,queue,vite --restart-tries=5 --restart-after=1000"
         ],
         "lint": [
             "pint --parallel"

@@ -1,19 +1,24 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
-    AlertTriangle,
-    ArrowLeft,
+    Check,
+    CheckCircle2,
+    Clock,
     Download,
     ExternalLink,
+    FileText,
+    Minus,
+    Plus,
     RefreshCw,
+    Send,
+    Store,
     Truck,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { AgentLogPanel } from '@/components/erp/agent-log-panel';
 import {
     AnomalyFlagBadge,
     OrderStatusBadge,
     PillBadge,
-    SourceBadge,
 } from '@/components/erp/status-badge';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
@@ -26,8 +31,27 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
-import { formatDateTime, formatRupiah } from '@/lib/format';
+import { Textarea } from '@/components/ui/textarea';
+import { useLiveReload } from '@/hooks/use-live-reload';
+import { formatDateTime, formatRupiah, formatTimeOnly } from '@/lib/format';
+import {
+    formatBuyerDecision,
+    formatDecisionSource,
+    formatInvoiceStatus,
+    formatMessageStatus,
+    formatOrderStatus,
+    formatSource,
+    humanizeTechnicalText,
+} from '@/lib/labels';
+import { cn } from '@/lib/utils';
 import type {
     AgentStepData,
     BreadcrumbItem,
@@ -110,8 +134,8 @@ type Props = {
 };
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Incoming Orders', href: '/orders' },
-    { title: 'Detail & Persetujuan SO', href: '#' },
+    { title: 'Antrean Persetujuan', href: '/approvals' },
+    { title: 'Detail & Persetujuan Pesanan', href: '#' },
 ];
 
 export default function OrderShow({
@@ -132,6 +156,14 @@ export default function OrderShow({
         useState<Record<number, number>>(initialQtys);
     const [adjustReasons, setAdjustReasons] =
         useState<Record<number, string>>(initialReasons);
+    const [managerNote, setManagerNote] = useState('');
+    const [leftTab, setLeftTab] = useState<'summary' | 'logs'>('summary');
+
+    useLiveReload({
+        only: ['order', 'navCounts'],
+        channelName: `orders.${order.id}`,
+        intervalMs: 4000,
+    });
     const [approving, setApproving] = useState(false);
     const [rejectOpen, setRejectOpen] = useState(false);
     const [rejectReason, setRejectReason] = useState('');
@@ -199,6 +231,21 @@ export default function OrderShow({
         note: '',
     });
 
+    const messageForm = useForm({
+        body: '',
+    });
+
+    const handleSendMessage = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!messageForm.data.body.trim()) {
+            return;
+        }
+        messageForm.post(`/orders/${order.id}/messages`, {
+            preserveScroll: true,
+            onSuccess: () => messageForm.reset('body'),
+        });
+    };
+
     const isPendingApproval = order.status === 'PENDING_APPROVAL';
     const isNeedsReview = order.status === 'NEEDS_REVIEW';
     const isAwaitingBuyer = order.status === 'AWAITING_BUYER';
@@ -213,13 +260,30 @@ export default function OrderShow({
         return sum + qty * item.unit_price;
     }, 0);
 
+    const setItemQty = (item: SalesOrderItemData, nextValue: number) => {
+        const clamped = Math.max(0, Math.min(item.fulfillable_qty, nextValue));
+        setApprovedQtys((prev) => ({ ...prev, [item.id]: clamped }));
+    };
+
     const handleApprove = () => {
+        const mergedReasons: Record<number, string> = { ...adjustReasons };
+        for (const item of order.items) {
+            const qty = approvedQtys[item.id] ?? item.fulfillable_qty;
+            if (
+                qty < item.fulfillable_qty &&
+                !mergedReasons[item.id]?.trim() &&
+                managerNote.trim()
+            ) {
+                mergedReasons[item.id] = managerNote.trim();
+            }
+        }
+
         setApproving(true);
         router.post(
             `/orders/${order.id}/approve`,
             {
                 approved_quantities: approvedQtys,
-                adjust_reasons: adjustReasons,
+                adjust_reasons: mergedReasons,
             },
             {
                 preserveScroll: true,
@@ -295,69 +359,97 @@ export default function OrderShow({
         router.post(`/orders/${order.id}/ship`, {}, { preserveScroll: true });
     };
 
+    const panelFooter = (
+        <>
+            {order.buyer_decision && (
+                <div className="flex items-center gap-2 rounded-[8px] border border-[#A7F3D0] bg-[#ECFDF5] px-3 py-2 text-xs font-medium text-[#065F46] dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
+                    <CheckCircle2
+                        className="size-3.5 shrink-0"
+                        aria-hidden="true"
+                    />
+                    <span>
+                        Dikonfirmasi Pembeli (
+                        {formatBuyerDecision(order.buyer_decision)})
+                    </span>
+                </div>
+            )}
+            {isPendingApproval && (
+                <div className="flex items-center gap-2 rounded-[8px] border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-xs font-medium text-[#92400E] dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                    <Clock className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span>Menunggu persetujuan Anda</span>
+                </div>
+            )}
+        </>
+    );
+
     return (
         <>
-            <Head title={`${order.order_code} - Detail SO`} />
+            <Head title={`${order.order_code} - Detail Persetujuan Pesanan`} />
 
-            <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 p-4 md:p-6">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="space-y-1">
-                        <Link
-                            href="/orders"
-                            className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
-                        >
-                            <ArrowLeft
-                                className="size-3.5"
-                                aria-hidden="true"
-                            />
-                            Kembali ke Incoming Orders
-                        </Link>
-                        <div className="flex flex-wrap items-center gap-2">
-                            <h1 className="font-mono text-2xl font-bold text-foreground">
-                                {order.order_code}
-                            </h1>
-                            <OrderStatusBadge status={order.status} />
-                            <SourceBadge source={order.source} />
-                            <span className="font-mono text-xs text-muted-foreground">
-                                Rev. {order.revision}
-                            </span>
-                        </div>
-                        <p className="text-sm text-muted-foreground">
-                            {order.buyer
-                                ? `${order.buyer.store_name} (${order.buyer.phone})`
-                                : 'Mitra pembeli belum terdaftar'}{' '}
-                            | Masuk {formatDateTime(order.created_at)}
+            <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 p-4 md:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h1 className="text-3xl font-bold tracking-tight text-foreground">
+                            Detail Persetujuan Pesanan
+                        </h1>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                            Tinjau pesan pembeli, rincian produk, dan tentukan
+                            jumlah pesanan yang disetujui.
                         </p>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                        {order.invoice?.pdf_url && (
-                            <Button asChild variant="outline" size="sm">
+                        {order.invoice?.pdf_url ? (
+                            <Button
+                                asChild
+                                variant="outline"
+                                size="sm"
+                                className="h-9 rounded-[8px] text-xs font-medium"
+                            >
                                 <a
                                     href={order.invoice.pdf_url}
                                     target="_blank"
                                     rel="noreferrer"
                                 >
-                                    <Download
-                                        className="size-4"
+                                    <FileText
+                                        className="size-3.5"
                                         aria-hidden="true"
                                     />
-                                    PDF Invoice
+                                    Lihat PDF Invoice
                                 </a>
+                            </Button>
+                        ) : (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled
+                                className="h-9 rounded-[8px] text-xs font-medium"
+                            >
+                                <FileText
+                                    className="size-3.5"
+                                    aria-hidden="true"
+                                />
+                                Lihat PDF Invoice
                             </Button>
                         )}
                         {order.delivery_order?.pdf_url && (
-                            <Button asChild variant="outline" size="sm">
+                            <Button
+                                asChild
+                                variant="outline"
+                                size="sm"
+                                className="h-9 rounded-[8px] text-xs font-medium"
+                            >
                                 <a
                                     href={order.delivery_order.pdf_url}
                                     target="_blank"
                                     rel="noreferrer"
                                 >
                                     <Download
-                                        className="size-4"
+                                        className="size-3.5"
                                         aria-hidden="true"
                                     />
-                                    PDF DO
+                                    Surat Jalan (PDF)
                                 </a>
                             </Button>
                         )}
@@ -369,9 +461,10 @@ export default function OrderShow({
                                 variant="outline"
                                 size="sm"
                                 onClick={handleRerun}
+                                className="h-9 rounded-[8px] text-xs font-medium"
                             >
                                 <RefreshCw
-                                    className="size-4"
+                                    className="size-3.5"
                                     aria-hidden="true"
                                 />
                                 Jalankan Ulang Agen
@@ -382,6 +475,7 @@ export default function OrderShow({
                                 type="button"
                                 size="sm"
                                 onClick={handleSimulatePayment}
+                                className="h-9 rounded-[8px] bg-[#312E81] text-xs font-medium text-white hover:bg-[#1E1B4B]"
                             >
                                 Simulasikan Pembayaran Lunas (DEMO)
                             </Button>
@@ -391,130 +485,406 @@ export default function OrderShow({
                                 type="button"
                                 size="sm"
                                 onClick={handleShip}
+                                className="h-9 rounded-[8px] bg-[#059669] text-xs font-medium text-white hover:bg-[#047857]"
                             >
-                                <Truck className="size-4" aria-hidden="true" />
+                                <Truck className="size-3.5" aria-hidden="true" />
                                 Tandai Dikirim
                             </Button>
                         )}
                     </div>
                 </div>
 
-                {order.anomaly_flags.length > 0 && (
-                    <section
-                        aria-label="Peringatan anomali pesanan"
-                        className="flex flex-wrap items-center gap-2 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-sm text-[#78350F] dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
-                    >
-                        <AlertTriangle
-                            className="size-4 shrink-0 text-[#D97706]"
-                            aria-hidden="true"
-                        />
-                        <span className="font-medium">Flag terdeteksi:</span>
-                        {order.anomaly_flags.map((flag) => (
-                            <AnomalyFlagBadge key={flag} flag={flag} />
-                        ))}
-                    </section>
-                )}
-
-                <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.35fr_0.65fr]">
-                    <div className="flex min-w-0 flex-col gap-5">
-                        <section className="rounded-lg border border-border bg-card p-4">
-                            <h2 className="text-[15px] font-medium text-foreground">
-                                Pesan / Dokumen Asli & Ringkasan Asisten AI
-                            </h2>
-
-                            {order.raw_text && (
-                                <blockquote className="mt-3 rounded-md border border-border bg-muted/40 p-3 text-sm whitespace-pre-line text-foreground">
-                                    {order.raw_text}
-                                </blockquote>
-                            )}
-
-                            {order.raw_file_url && (
-                                <div className="mt-3 rounded-md border border-border p-3">
-                                    <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
-                                        <span>Lampiran PO Asli</span>
-                                        <a
-                                            href={order.raw_file_url}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                            className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[0.78fr_1.22fr]">
+                    <div className="flex min-w-0 flex-col gap-4">
+                        <section className="overflow-hidden rounded-[12px] border border-border bg-card">
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3">
+                                <div
+                                    role="tablist"
+                                    aria-label="Informasi pesanan"
+                                    className="inline-flex w-fit flex-wrap gap-1 rounded-[10px] border border-border bg-muted/30 p-1"
+                                >
+                                    <button
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={leftTab === 'summary'}
+                                        onClick={() => setLeftTab('summary')}
+                                        className={cn(
+                                            'h-8 rounded-[6px] px-3.5 text-xs font-medium transition-colors',
+                                            leftTab === 'summary'
+                                                ? 'bg-[#312E81] text-white shadow-xs dark:bg-primary dark:text-primary-foreground'
+                                                : 'text-muted-foreground hover:text-foreground',
+                                        )}
+                                    >
+                                        Pesan Pembeli
+                                    </button>
+                                    <button
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={leftTab === 'logs'}
+                                        onClick={() => setLeftTab('logs')}
+                                        className={cn(
+                                            'inline-flex h-8 items-center gap-1.5 rounded-[6px] px-3.5 text-xs font-medium transition-colors',
+                                            leftTab === 'logs'
+                                                ? 'bg-[#312E81] text-white shadow-xs dark:bg-primary dark:text-primary-foreground'
+                                                : 'text-muted-foreground hover:text-foreground',
+                                        )}
+                                    >
+                                        Catatan Pemrosesan
+                                        <span
+                                            className={cn(
+                                                'tabular-data rounded-full px-1.5 py-0.5 text-xs leading-none',
+                                                leftTab === 'logs'
+                                                    ? 'bg-white/20 text-white'
+                                                    : 'bg-background text-muted-foreground',
+                                            )}
                                         >
-                                            Buka Tab Baru
-                                            <ExternalLink
-                                                className="size-3"
-                                                aria-hidden="true"
-                                            />
-                                        </a>
-                                    </div>
-                                    {order.raw_file_mime?.startsWith(
-                                        'image/',
-                                    ) ? (
-                                        <img
-                                            src={order.raw_file_url}
-                                            alt={`Lampiran PO ${order.order_code}`}
-                                            className="max-h-72 w-auto rounded border border-border object-contain"
-                                        />
-                                    ) : (
-                                        <iframe
-                                            src={order.raw_file_url}
-                                            title={`Pratinjau PDF ${order.order_code}`}
-                                            className="h-72 w-full rounded border border-border"
-                                        />
-                                    )}
+                                            {order.agent_steps.length}
+                                        </span>
+                                    </button>
                                 </div>
-                            )}
+                            </div>
 
-                            {order.agent_summary && (
-                                <div className="mt-3 rounded-md border border-[#C7D2FE] bg-[#EEF2FF] p-3 text-sm leading-relaxed text-[#1E1B4B] dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-100">
-                                    <p className="mb-1 text-xs font-semibold">
-                                        Ringkasan Asisten AI
-                                    </p>
-                                    <p>{order.agent_summary}</p>
-                                </div>
-                            )}
+                            {leftTab === 'summary' ? (
+                                <div className="space-y-3 p-5">
+                                    {order.raw_text &&
+                                        !order.wa_messages.some(
+                                            (m) => m.direction === 'IN',
+                                        ) && (
+                                            <div className="space-y-1.5">
+                                                <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                                                    Pesan Asli Pembeli (
+                                                    {formatSource(order.source)}{' '}
+                                                    ·{' '}
+                                                    {formatTimeOnly(
+                                                        order.created_at,
+                                                    )}{' '}
+                                                    WIB)
+                                                </p>
+                                                <blockquote className="rounded-[8px] border border-border bg-[#F8FAFC] p-3.5 text-xs leading-relaxed whitespace-pre-line text-foreground dark:bg-muted/40">
+                                                    {order.raw_text}
+                                                </blockquote>
+                                            </div>
+                                        )}
 
-                            {(order.parent_order ||
-                                order.backorders.length > 0 ||
-                                order.buyer_decision) && (
-                                <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                                    {order.buyer_decision && (
-                                        <PillBadge tone="emerald">
-                                            Keputusan Pembeli:{' '}
-                                            {order.buyer_decision} (
-                                            {order.buyer_decision_source})
-                                        </PillBadge>
-                                    )}
-                                    {order.parent_order && (
-                                        <Link
-                                            href={`/orders/${order.parent_order.id}`}
-                                            className="inline-flex items-center rounded-md border border-[#C7D2FE] bg-[#EEF2FF] px-2.5 py-1 font-mono text-[#1E1B4B] hover:underline"
+                                    {(order.wa_messages.length > 0 ||
+                                        order.buyer) && (
+                                        <div
+                                            aria-label="Pratinjau pesan WhatsApp"
+                                            className="overflow-hidden rounded-[10px] border border-border bg-card"
                                         >
-                                            Induk:{' '}
-                                            {order.parent_order.order_code}
-                                        </Link>
+                                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-2.5">
+                                                <div className="min-w-0">
+                                                    <p className="truncate text-xs font-semibold text-foreground">
+                                                        {order.buyer ? (
+                                                            <>
+                                                                {
+                                                                    order.buyer
+                                                                        .store_name
+                                                                }{' '}
+                                                                ·{' '}
+                                                                <span className="font-mono font-normal text-muted-foreground">
+                                                                    {
+                                                                        order
+                                                                            .buyer
+                                                                            .phone
+                                                                    }
+                                                                </span>
+                                                            </>
+                                                        ) : (
+                                                            'Percakapan WhatsApp'
+                                                        )}
+                                                    </p>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        {formatSource(
+                                                            order.source,
+                                                        )}{' '}
+                                                        ·{' '}
+                                                        {
+                                                            order.wa_messages
+                                                                .length
+                                                        }{' '}
+                                                        Pesan
+                                                    </p>
+                                                </div>
+                                                {order.buyer && (
+                                                    <Button
+                                                        asChild
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="h-7 shrink-0 rounded-[6px] px-2.5 text-xs font-medium"
+                                                    >
+                                                        <Link
+                                                            href={`/simulator?buyer=${order.buyer.id}`}
+                                                        >
+                                                            Buka Simulator
+                                                        </Link>
+                                                    </Button>
+                                                )}
+                                            </div>
+
+                                            <div className="max-h-[420px] space-y-3 overflow-y-auto bg-[#F8FAFC] p-4 dark:bg-slate-900/50">
+                                                {order.wa_messages.length ===
+                                                0 ? (
+                                                    <p className="py-6 text-center text-xs text-muted-foreground">
+                                                        Belum ada riwayat pesan
+                                                        WhatsApp. Kirim pesan
+                                                        pertama di bawah.
+                                                    </p>
+                                                ) : (
+                                                    order.wa_messages.map(
+                                                        (msg) => {
+                                                            const isIn =
+                                                                msg.direction ===
+                                                                'IN';
+                                                            const buttons =
+                                                                msg.payload
+                                                                    ?.buttons ??
+                                                                [];
+
+                                                            return (
+                                                                <div
+                                                                    key={msg.id}
+                                                                    className={cn(
+                                                                        'flex flex-col gap-1',
+                                                                        isIn
+                                                                            ? 'items-start'
+                                                                            : 'items-end',
+                                                                    )}
+                                                                >
+                                                                    <div
+                                                                        className={cn(
+                                                                            'max-w-[85%] rounded-[10px] border px-4 py-3 text-xs leading-relaxed whitespace-pre-line',
+                                                                            isIn
+                                                                                ? 'border-border bg-card text-foreground'
+                                                                                : 'border-[#C7D2FE] bg-[#EEF2FF]/70 text-[#1E1B4B] dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-100',
+                                                                        )}
+                                                                    >
+                                                                        <div className="mb-1.5 flex items-center justify-between gap-4 text-xs">
+                                                                            <span
+                                                                                className={cn(
+                                                                                    'font-semibold',
+                                                                                    isIn
+                                                                                        ? 'text-foreground'
+                                                                                        : 'text-[#312E81] dark:text-indigo-200',
+                                                                                )}
+                                                                            >
+                                                                                {isIn
+                                                                                    ? `${order.buyer?.store_name ?? 'Pembeli'} (Pelanggan)`
+                                                                                    : 'Pasokin (Supplier)'}
+                                                                            </span>
+                                                                            <span
+                                                                                className="tabular-data shrink-0 text-muted-foreground"
+                                                                                title={formatDateTime(
+                                                                                    msg.created_at,
+                                                                                )}
+                                                                            >
+                                                                                {formatTimeOnly(
+                                                                                    msg.created_at,
+                                                                                )}
+                                                                            </span>
+                                                                        </div>
+                                                                        <p>
+                                                                            {
+                                                                                msg.body
+                                                                            }
+                                                                        </p>
+                                                                        {buttons.length >
+                                                                            0 && (
+                                                                            <div className="mt-3 flex flex-wrap gap-2 border-t border-[#C7D2FE]/70 pt-2.5 dark:border-indigo-800">
+                                                                                {buttons.map(
+                                                                                    (
+                                                                                        btn,
+                                                                                        btnIdx,
+                                                                                    ) => (
+                                                                                        <Button
+                                                                                            key={
+                                                                                                btn.id
+                                                                                            }
+                                                                                            type="button"
+                                                                                            size="sm"
+                                                                                            variant={
+                                                                                                btnIdx ===
+                                                                                                    0 &&
+                                                                                                btn.id !==
+                                                                                                    'CANCEL_ALL'
+                                                                                                    ? 'default'
+                                                                                                    : 'outline'
+                                                                                            }
+                                                                                            disabled
+                                                                                            className={cn(
+                                                                                                'h-8 rounded-[6px] text-xs opacity-80',
+                                                                                                btnIdx ===
+                                                                                                    0 &&
+                                                                                                    btn.id !==
+                                                                                                        'CANCEL_ALL' &&
+                                                                                                    'bg-[#312E81] text-white',
+                                                                                            )}
+                                                                                        >
+                                                                                            {
+                                                                                                btn.title
+                                                                                            }
+                                                                                        </Button>
+                                                                                    ),
+                                                                                )}
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+                                                                    {msg.status ===
+                                                                        'FALLBACK' && (
+                                                                        <PillBadge tone="amber">
+                                                                            {formatMessageStatus(
+                                                                                msg.status,
+                                                                            )}
+                                                                        </PillBadge>
+                                                                    )}
+                                                                </div>
+                                                            );
+                                                        },
+                                                    )
+                                                )}
+                                            </div>
+
+                                            {order.buyer && (
+                                                <form
+                                                    onSubmit={handleSendMessage}
+                                                    className="space-y-1.5 border-t border-border bg-card p-3"
+                                                >
+                                                    <div className="flex items-center gap-2">
+                                                        <Input
+                                                            value={
+                                                                messageForm.data
+                                                                    .body
+                                                            }
+                                                            onChange={(e) =>
+                                                                messageForm.setData(
+                                                                    'body',
+                                                                    e.target
+                                                                        .value,
+                                                                )
+                                                            }
+                                                            placeholder="Tulis pesan untuk pembeli..."
+                                                            aria-label="Kirim pesan ke pembeli"
+                                                            disabled={
+                                                                messageForm.processing
+                                                            }
+                                                            className="h-9 flex-1 rounded-[8px] text-xs"
+                                                        />
+                                                        <Button
+                                                            type="submit"
+                                                            size="sm"
+                                                            disabled={
+                                                                messageForm.processing ||
+                                                                !messageForm.data.body.trim()
+                                                            }
+                                                            className="h-9 shrink-0 rounded-[8px] bg-[#312E81] px-3.5 text-xs font-medium text-white hover:bg-[#1E1B4B] dark:bg-primary dark:text-primary-foreground"
+                                                        >
+                                                            {messageForm.processing ? (
+                                                                <Spinner />
+                                                            ) : (
+                                                                <Send
+                                                                    className="size-3.5"
+                                                                    aria-hidden="true"
+                                                                />
+                                                            )}
+                                                            Kirim
+                                                        </Button>
+                                                    </div>
+                                                    <InputError
+                                                        message={
+                                                            messageForm.errors
+                                                                .body
+                                                        }
+                                                    />
+                                                </form>
+                                            )}
+                                        </div>
                                     )}
-                                    {order.backorders.map((bo) => (
-                                        <Link
-                                            key={bo.id}
-                                            href={`/orders/${bo.id}`}
-                                            className="inline-flex items-center rounded-md border border-[#C7D2FE] bg-[#EEF2FF] px-2.5 py-1 font-mono text-[#1E1B4B] hover:underline"
-                                        >
-                                            Backorder: {bo.order_code} (
-                                            {bo.status})
-                                        </Link>
-                                    ))}
+
+                                    {order.raw_file_url && (
+                                        <div className="rounded-[8px] border border-border p-3">
+                                            <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
+                                                <span>Lampiran Nota Asli</span>
+                                                <a
+                                                    href={order.raw_file_url}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                                                >
+                                                    Buka Tab Baru
+                                                    <ExternalLink
+                                                        className="size-3"
+                                                        aria-hidden="true"
+                                                    />
+                                                </a>
+                                            </div>
+                                            {order.raw_file_mime?.startsWith(
+                                                'image/',
+                                            ) ? (
+                                                <img
+                                                    src={order.raw_file_url}
+                                                    alt={`Lampiran Nota ${order.order_code}`}
+                                                    className="max-h-72 w-auto rounded border border-border object-contain"
+                                                />
+                                            ) : (
+                                                <iframe
+                                                    src={order.raw_file_url}
+                                                    title={`Pratinjau PDF ${order.order_code}`}
+                                                    className="h-72 w-full rounded border border-border"
+                                                />
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {(order.agent_summary ||
+                                        order.anomaly_flags.length > 0) && (
+                                        <div className="space-y-2 rounded-[8px] border border-border bg-[#F1F5F9]/70 p-3.5 text-xs leading-relaxed text-foreground dark:bg-indigo-950/30">
+                                            {order.agent_summary && (
+                                                <p>
+                                                    {humanizeTechnicalText(
+                                                        order.agent_summary,
+                                                    )}
+                                                </p>
+                                            )}
+                                            {order.anomaly_flags.length > 0 && (
+                                                <div className="flex flex-wrap gap-1.5">
+                                                    {order.anomaly_flags.map(
+                                                        (flag) => (
+                                                            <AnomalyFlagBadge
+                                                                key={flag}
+                                                                flag={flag}
+                                                            />
+                                                        ),
+                                                    )}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    
                                 </div>
+                            ) : (
+                                <AgentLogPanel
+                                    title="Catatan Pemrosesan"
+                                    variant="detail"
+                                    hideHeader
+                                    initialSteps={order.agent_steps}
+                                    channelName={`orders.${order.id}`}
+                                    reloadOnly={['order']}
+                                    className="rounded-none border-0"
+                                />
                             )}
                         </section>
 
                         {isNeedsReview && (
-                            <section className="rounded-lg border border-[#FDE68A] bg-[#FFFBEB]/60 p-4 dark:border-amber-800 dark:bg-amber-950/20">
-                                <h2 className="text-[15px] font-semibold text-[#78350F] dark:text-amber-200">
-                                    Selesaikan Tinjauan Admin (NEEDS_REVIEW)
+                            <section className="rounded-[12px] border border-[#FDE68A] bg-[#FFFBEB]/60 p-5 dark:border-amber-800 dark:bg-amber-950/20">
+                                <h2 className="text-base font-semibold text-[#78350F] dark:text-amber-200">
+                                    Selesaikan Tinjauan Admin
                                 </h2>
                                 <p className="mt-1 text-xs text-[#78350F]/90 dark:text-amber-200/90">
-                                    Petakan SKU yang belum pasti atau daftarkan
-                                    mitra baru. Sistem otomatis menyimpan alias
-                                    baru (learnAlias) dan melanjutkan agen.
+                                    Pilih produk yang belum cocok atau daftarkan
+                                    mitra baru. Sistem otomatis mengingat nama
+                                    panggilan produk tersebut dan melanjutkan
+                                    proses.
                                 </p>
 
                                 <form
@@ -522,7 +892,7 @@ export default function OrderShow({
                                     className="mt-4 space-y-4"
                                 >
                                     {!order.buyer && (
-                                        <div className="space-y-3 rounded-md border border-border bg-card p-3">
+                                        <div className="space-y-3 rounded-[8px] border border-border bg-card p-3.5">
                                             <div className="flex flex-wrap items-center justify-between gap-2">
                                                 <Label>
                                                     Identifikasi Mitra Pembeli
@@ -542,28 +912,39 @@ export default function OrderShow({
                                                 </button>
                                             </div>
                                             {!registerNewBuyer ? (
-                                                <select
-                                                    value={resolveBuyerId}
-                                                    onChange={(e) =>
+                                                <Select
+                                                    value={
+                                                        resolveBuyerId ||
+                                                        '__none__'
+                                                    }
+                                                    onValueChange={(value) =>
                                                         setResolveBuyerId(
-                                                            e.target.value,
+                                                            value === '__none__'
+                                                                ? ''
+                                                                : value,
                                                         )
                                                     }
-                                                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
                                                 >
-                                                    <option value="">
-                                                        Pilih mitra...
-                                                    </option>
-                                                    {buyers.map((b) => (
-                                                        <option
-                                                            key={b.id}
-                                                            value={b.id}
-                                                        >
-                                                            {b.store_name} (
-                                                            {b.phone})
-                                                        </option>
-                                                    ))}
-                                                </select>
+                                                    <SelectTrigger className="w-full">
+                                                        <SelectValue placeholder="Pilih mitra..." />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                        <SelectItem value="__none__">
+                                                            Pilih mitra...
+                                                        </SelectItem>
+                                                        {buyers.map((b) => (
+                                                            <SelectItem
+                                                                key={b.id}
+                                                                value={String(
+                                                                    b.id,
+                                                                )}
+                                                            >
+                                                                {b.store_name} (
+                                                                {b.phone})
+                                                            </SelectItem>
+                                                        ))}
+                                                    </SelectContent>
+                                                </Select>
                                             ) : (
                                                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                                     <Input
@@ -630,7 +1011,7 @@ export default function OrderShow({
                                         .map((item) => (
                                             <div
                                                 key={item.id}
-                                                className="space-y-1.5 rounded-md border border-border bg-card p-3"
+                                                className="space-y-1.5 rounded-[8px] border border-border bg-card p-3.5"
                                             >
                                                 <Label
                                                     htmlFor={`map-${item.id}`}
@@ -654,35 +1035,47 @@ export default function OrderShow({
                                                             .join(', ')}
                                                     </p>
                                                 )}
-                                                <select
-                                                    id={`map-${item.id}`}
+                                                <Select
                                                     value={
                                                         itemMappings[item.id] ??
                                                         ''
                                                     }
-                                                    onChange={(e) =>
+                                                    onValueChange={(value) =>
                                                         setItemMappings({
                                                             ...itemMappings,
-                                                            [item.id]:
-                                                                e.target.value,
+                                                            [item.id]: value,
                                                         })
                                                     }
-                                                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
                                                 >
-                                                    {products.map((p) => (
-                                                        <option
-                                                            key={p.id}
-                                                            value={p.id}
-                                                        >
-                                                            {p.sku} - {p.name} (
-                                                            {p.unit})
-                                                        </option>
-                                                    ))}
-                                                </select>
+                                                    <SelectTrigger
+                                                        id={`map-${item.id}`}
+                                                        className="w-full"
+                                                    >
+                                                        <SelectValue placeholder="Pilih produk..." />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                        {products.map((p) => (
+                                                            <SelectItem
+                                                                key={p.id}
+                                                                value={String(
+                                                                    p.id,
+                                                                )}
+                                                            >
+                                                                {p.sku} -{' '}
+                                                                {p.name} (
+                                                                {p.unit})
+                                                            </SelectItem>
+                                                        ))}
+                                                    </SelectContent>
+                                                </Select>
                                             </div>
                                         ))}
 
-                                    <Button type="submit" disabled={resolving}>
+                                    <Button
+                                        type="submit"
+                                        disabled={resolving}
+                                        className="rounded-[8px] bg-[#312E81] text-white hover:bg-[#1E1B4B]"
+                                    >
                                         {resolving && <Spinner />}
                                         Simpan & Lanjutkan Agen
                                     </Button>
@@ -691,8 +1084,8 @@ export default function OrderShow({
                         )}
 
                         {isAwaitingBuyer && (
-                            <section className="rounded-lg border border-border bg-card p-4">
-                                <h2 className="text-[15px] font-medium text-foreground">
+                            <section className="rounded-[12px] border border-border bg-card p-5">
+                                <h2 className="text-base font-semibold text-foreground">
                                     Catat Keputusan Pembeli Manual
                                 </h2>
                                 <p className="mt-0.5 text-xs text-muted-foreground">
@@ -703,30 +1096,36 @@ export default function OrderShow({
                                     onSubmit={handleManualDecision}
                                     className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[200px_1fr_auto]"
                                 >
-                                    <select
-                                        aria-label="Keputusan pembeli"
+                                    <Select
                                         value={manualDecisionForm.data.decision}
-                                        onChange={(e) =>
+                                        onValueChange={(value) =>
                                             manualDecisionForm.setData(
                                                 'decision',
-                                                e.target.value,
+                                                value,
                                             )
                                         }
-                                        className="h-10 rounded-md border border-input bg-background px-3 text-sm"
                                     >
-                                        <option value="CONFIRM">
-                                            Konfirmasi Semua
-                                        </option>
-                                        <option value="BACKORDER_REST">
-                                            Kirim + Backorder
-                                        </option>
-                                        <option value="CANCEL_REST">
-                                            Kirim + Batal Sisa
-                                        </option>
-                                        <option value="CANCEL_ALL">
-                                            Batalkan Semua
-                                        </option>
-                                    </select>
+                                        <SelectTrigger
+                                            aria-label="Keputusan pembeli"
+                                            className="w-full"
+                                        >
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="CONFIRM">
+                                                Konfirmasi Semua
+                                            </SelectItem>
+                                            <SelectItem value="BACKORDER_REST">
+                                                Kirim + Tunggu Stok
+                                            </SelectItem>
+                                            <SelectItem value="CANCEL_REST">
+                                                Kirim + Batal Sisa
+                                            </SelectItem>
+                                            <SelectItem value="CANCEL_ALL">
+                                                Batalkan Semua
+                                            </SelectItem>
+                                        </SelectContent>
+                                    </Select>
                                     <Input
                                         required
                                         placeholder="Catatan wajib (mis. dikonfirmasi via telepon 10.15)"
@@ -750,45 +1149,121 @@ export default function OrderShow({
                                 />
                             </section>
                         )}
+                    </div>
 
-                        <section className="rounded-lg border border-border bg-card">
-                            <div className="flex items-center justify-between border-b border-border px-4 py-3">
-                                <h2 className="text-[15px] font-medium text-foreground">
-                                    Rincian Item & Kuantitas Disetujui
-                                </h2>
-                                <span className="font-mono text-xs text-muted-foreground">
-                                    {order.items.length} baris
+                    <div className="flex min-w-0 flex-col gap-4">
+                        <section className="overflow-hidden rounded-[12px] border border-border bg-card">
+                            <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-3.5">
+                                <div className="min-w-0 space-y-0.5">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <p className="font-mono text-base font-bold text-foreground">
+                                            {order.order_code}
+                                        </p>
+                                        <OrderStatusBadge
+                                            status={order.status}
+                                        />
+                                    </div>
+                                    <h2 className="text-xs text-muted-foreground">
+                                        Rincian Produk & Jumlah Disetujui
+                                    </h2>
+                                </div>
+                                <span className="tabular-data shrink-0 text-xs text-muted-foreground">
+                                    {order.items.length} Produk
                                 </span>
                             </div>
 
+                            <div className="border-b border-border bg-muted/20 px-5 py-3.5">
+                                {order.buyer ? (
+                                    <dl className="grid grid-cols-1 gap-x-4 gap-y-2.5 sm:grid-cols-2">
+                                        <div className="min-w-0">
+                                            <dt className="text-xs text-muted-foreground">
+                                                Nama Pelanggan
+                                            </dt>
+                                            <dd className="mt-0.5 flex items-center gap-1.5 truncate text-sm font-semibold text-foreground">
+                                                <Store
+                                                    className="size-3.5 shrink-0 text-muted-foreground"
+                                                    aria-hidden="true"
+                                                />
+                                                <span className="truncate">
+                                                    {order.buyer.store_name}
+                                                </span>
+                                            </dd>
+                                        </div>
+                                        <div className="min-w-0">
+                                            <dt className="text-xs text-muted-foreground">
+                                                Pemilik & Kontak
+                                            </dt>
+                                            <dd className="mt-0.5 truncate text-xs text-foreground">
+                                                <span className="font-semibold">
+                                                    {order.buyer.owner_name}
+                                                </span>{' '}
+                                                ·{' '}
+                                                <span className="font-mono text-muted-foreground">
+                                                    {order.buyer.phone}
+                                                </span>
+                                            </dd>
+                                        </div>
+                                        <div className="min-w-0">
+                                            <dt className="text-xs text-muted-foreground">
+                                                Alamat Pengiriman
+                                            </dt>
+                                            <dd className="mt-0.5 text-xs leading-relaxed text-foreground">
+                                                {order.buyer.address || '—'}
+                                            </dd>
+                                        </div>
+                                        <div className="min-w-0">
+                                            <dt className="text-xs text-muted-foreground">
+                                                Sumber & Revisi
+                                            </dt>
+                                            <dd className="mt-0.5 text-xs text-foreground">
+                                                <span className="font-semibold">
+                                                    {formatSource(order.source)}
+                                                </span>
+                                                {order.revision > 1 && (
+                                                    <span className="ml-1.5 font-mono text-muted-foreground">
+                                                        (Rev. {order.revision})
+                                                    </span>
+                                                )}
+                                            </dd>
+                                        </div>
+                                    </dl>
+                                ) : (
+                                    <p className="text-xs font-medium text-[#92400E] dark:text-amber-200">
+                                        Mitra pembeli belum terdaftar. Silakan
+                                        identifikasi atau daftarkan mitra baru
+                                        melalui panel Tinjauan Admin.
+                                    </p>
+                                )}
+                            </div>
+
                             {order.items.length === 0 ? (
-                                <p className="px-4 py-8 text-center text-sm text-muted-foreground">
+                                <p className="px-5 py-8 text-center text-sm text-muted-foreground">
                                     Belum ada item terekstrak untuk pesanan ini.
                                 </p>
                             ) : (
                                 <div className="overflow-x-auto">
-                                    <table className="w-full min-w-[540px] text-left text-sm">
-                                        <thead className="border-b border-border bg-muted/40 text-xs font-medium text-muted-foreground">
+                                    <table className="w-full min-w-[620px] text-left text-sm">
+                                        <thead className="border-b border-border bg-muted/30 text-xs font-medium tracking-wide text-muted-foreground uppercase">
                                             <tr>
-                                                <th className="py-2.5 pr-2.5 pl-4">
-                                                    SKU & Produk
+                                                <th className="py-2.5 pr-2.5 pl-5">
+                                                    Kode & Produk
                                                 </th>
                                                 <th className="px-2.5 py-2.5 text-center">
-                                                    Skor
+                                                    Skor Cocok
                                                 </th>
                                                 <th className="px-2.5 py-2.5 text-right">
                                                     Diminta
                                                 </th>
-                                                <th className="px-2.5 py-2.5 text-right">
-                                                    Alokasi
+                                                <th className="min-w-[110px] px-2.5 py-2.5 text-right whitespace-nowrap">
+                                                    Tersedia
+                                                </th>
+                                                <th className="px-2.5 py-2.5 text-center">
+                                                    Jumlah Disetujui
                                                 </th>
                                                 <th className="px-2.5 py-2.5 text-right">
-                                                    Disetujui
+                                                    Harga Satuan
                                                 </th>
-                                                <th className="px-2.5 py-2.5 text-right">
-                                                    Harga
-                                                </th>
-                                                <th className="py-2.5 pr-4 pl-2.5 text-right">
+                                                <th className="py-2.5 pr-5 pl-2.5 text-right">
                                                     Subtotal
                                                 </th>
                                             </tr>
@@ -802,102 +1277,105 @@ export default function OrderShow({
                                                     isPendingApproval &&
                                                     currentQty <
                                                         item.fulfillable_qty;
+                                                const isPartial =
+                                                    item.fulfillable_qty <
+                                                    item.requested_qty;
 
                                                 return (
-                                                    <tr key={item.id}>
-                                                        <td className="py-2.5 pr-2.5 pl-4">
-                                                            <p className="font-mono text-xs font-semibold text-foreground">
-                                                                {item.sku ??
-                                                                    'UNMAPPED'}
-                                                            </p>
-                                                            <p className="text-sm text-foreground">
-                                                                {item.product_name ??
-                                                                    item.raw_name}
-                                                            </p>
-                                                            {item.price_locked && (
-                                                                <PillBadge
-                                                                    tone="indigo"
-                                                                    className="mt-1 text-[10px]"
-                                                                >
-                                                                    Harga
-                                                                    Terkunci
-                                                                </PillBadge>
-                                                            )}
-                                                            {lowered && (
-                                                                <Input
-                                                                    required
-                                                                    placeholder="Alasan penurunan kuantitas (wajib)"
-                                                                    value={
-                                                                        adjustReasons[
-                                                                            item
-                                                                                .id
-                                                                        ] ?? ''
-                                                                    }
-                                                                    onChange={(
-                                                                        e,
-                                                                    ) =>
-                                                                        setAdjustReasons(
-                                                                            {
-                                                                                ...adjustReasons,
-                                                                                [item.id]:
-                                                                                    e
-                                                                                        .target
-                                                                                        .value,
-                                                                            },
-                                                                        )
-                                                                    }
-                                                                    className="mt-2 h-8 text-xs"
-                                                                />
-                                                            )}
-                                                        </td>
-                                                        <td className="tabular-data px-2.5 py-2.5 text-center text-xs whitespace-nowrap">
+                                                    <Fragment key={item.id}>
+                                                        <tr>
+                                                            <td className="py-3.5 pr-2.5 pl-5">
+                                                                <p className="font-mono text-xs text-muted-foreground">
+                                                                    {item.sku ??
+                                                                        'BELUM DIPETAKAN'}
+                                                                </p>
+                                                                <p className="text-sm font-semibold text-foreground">
+                                                                    {item.product_name ??
+                                                                        item.raw_name}
+                                                                    {item.unit
+                                                                        ? ` (${item.unit})`
+                                                                        : ''}
+                                                                </p>
+                                                                {item.price_locked && (
+                                                                    <PillBadge
+                                                                        tone="indigo"
+                                                                        className="mt-1 text-xs"
+                                                                    >
+                                                                        Harga
+                                                                        Terkunci
+                                                                    </PillBadge>
+                                                                )}
+                                                            </td>
+                                                        <td className="tabular-data px-2.5 py-3.5 text-center text-xs text-muted-foreground">
                                                             {item.match_score !==
                                                             null
                                                                 ? `${Math.round(item.match_score * 100)}%`
                                                                 : '-'}
                                                         </td>
-                                                        <td className="tabular-data px-2.5 py-2.5 text-right whitespace-nowrap">
+                                                        <td className="tabular-data px-2.5 py-3.5 text-right text-xs text-foreground">
                                                             {item.requested_qty}
                                                         </td>
-                                                        <td className="tabular-data px-2.5 py-2.5 text-right text-xs whitespace-nowrap">
-                                                            <span className="block text-foreground">
+                                                        <td className="tabular-data min-w-[110px] px-2.5 py-3.5 text-right text-xs whitespace-nowrap">
+                                                            <span
+                                                                className={cn(
+                                                                    'font-semibold',
+                                                                    isPartial
+                                                                        ? 'text-[#B45309] dark:text-amber-300'
+                                                                        : 'text-foreground',
+                                                                )}
+                                                            >
                                                                 {
                                                                     item.fulfillable_qty
-                                                                }{' '}
-                                                                {item.unit ??
-                                                                    ''}
+                                                                }
                                                             </span>
                                                             {item.backorder_qty >
                                                                 0 && (
-                                                                <span className="text-[#78350F] dark:text-amber-300">
-                                                                    Backorder:{' '}
-                                                                    {
-                                                                        item.backorder_qty
-                                                                    }
+                                                                <span className="block whitespace-nowrap text-xs text-[#92400E] dark:text-amber-300">
+                                                                    +{item.backorder_qty}{' '}
+                                                                    menyusul
                                                                 </span>
                                                             )}
                                                         </td>
-                                                        <td className="px-2.5 py-2.5 text-right">
+                                                        <td className="px-2.5 py-3.5 text-center">
                                                             {isPendingApproval &&
                                                             canApprove ? (
-                                                                <Input
-                                                                    type="number"
-                                                                    min={0}
-                                                                    max={
-                                                                        item.fulfillable_qty
-                                                                    }
-                                                                    aria-label={`Jumlah disetujui untuk ${item.raw_name}`}
-                                                                    value={
-                                                                        currentQty
-                                                                    }
-                                                                    onChange={(
-                                                                        e,
-                                                                    ) => {
-                                                                        const parsed =
-                                                                            Math.max(
-                                                                                0,
-                                                                                Math.min(
-                                                                                    item.fulfillable_qty,
+                                                                <div className="inline-flex flex-col items-center gap-1">
+                                                                    <div className="inline-flex items-center rounded-[8px] border border-border bg-card">
+                                                                        <button
+                                                                            type="button"
+                                                                            aria-label={`Kurangi jumlah ${item.raw_name}`}
+                                                                            disabled={
+                                                                                currentQty <=
+                                                                                0
+                                                                            }
+                                                                            onClick={() =>
+                                                                                setItemQty(
+                                                                                    item,
+                                                                                    currentQty -
+                                                                                        1,
+                                                                                )
+                                                                            }
+                                                                            className="flex h-8 w-7 items-center justify-center rounded-l-[7px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                                                                        >
+                                                                            <Minus className="size-3" />
+                                                                        </button>
+                                                                        <input
+                                                                            type="number"
+                                                                            min={
+                                                                                0
+                                                                            }
+                                                                            max={
+                                                                                item.fulfillable_qty
+                                                                            }
+                                                                            aria-label={`Jumlah disetujui untuk ${item.raw_name}`}
+                                                                            value={
+                                                                                currentQty
+                                                                            }
+                                                                            onChange={(
+                                                                                e,
+                                                                            ) =>
+                                                                                setItemQty(
+                                                                                    item,
                                                                                     Number.parseInt(
                                                                                         e
                                                                                             .target
@@ -906,37 +1384,99 @@ export default function OrderShow({
                                                                                         10,
                                                                                     ) ||
                                                                                         0,
-                                                                                ),
-                                                                            );
-                                                                        setApprovedQtys(
-                                                                            {
-                                                                                ...approvedQtys,
-                                                                                [item.id]:
-                                                                                    parsed,
-                                                                            },
-                                                                        );
-                                                                    }}
-                                                                    className="tabular-data ml-auto h-9 w-20 text-right"
-                                                                />
+                                                                                )
+                                                                            }
+                                                                            className="tabular-data h-8 w-12 border-x border-border bg-transparent text-center text-xs font-semibold text-foreground outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                                                        />
+                                                                        <button
+                                                                            type="button"
+                                                                            aria-label={`Tambah jumlah ${item.raw_name}`}
+                                                                            disabled={
+                                                                                currentQty >=
+                                                                                item.fulfillable_qty
+                                                                            }
+                                                                            onClick={() =>
+                                                                                setItemQty(
+                                                                                    item,
+                                                                                    currentQty +
+                                                                                        1,
+                                                                                )
+                                                                            }
+                                                                            className="flex h-8 w-7 items-center justify-center rounded-r-[7px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+                                                                        >
+                                                                            <Plus className="size-3" />
+                                                                        </button>
+                                                                    </div>
+                                                                </div>
                                                             ) : (
-                                                                <span className="tabular-data font-medium whitespace-nowrap">
+                                                                <span className="tabular-data text-xs font-semibold text-foreground">
                                                                     {item.approved_qty ??
                                                                         item.fulfillable_qty}
                                                                 </span>
                                                             )}
                                                         </td>
-                                                        <td className="tabular-data px-2.5 py-2.5 text-right text-xs whitespace-nowrap">
+                                                        <td className="tabular-data px-2.5 py-3.5 text-right text-xs text-muted-foreground whitespace-nowrap">
                                                             {formatRupiah(
                                                                 item.unit_price,
                                                             )}
                                                         </td>
-                                                        <td className="tabular-data py-2.5 pr-4 pl-2.5 text-right font-medium whitespace-nowrap">
+                                                        <td className="tabular-data py-3.5 pr-5 pl-2.5 text-right text-xs font-semibold text-foreground whitespace-nowrap">
                                                             {formatRupiah(
                                                                 currentQty *
                                                                     item.unit_price,
                                                             )}
                                                         </td>
-                                                    </tr>
+                                                        </tr>
+                                                        {lowered && (
+                                                            <tr className="bg-[#FFFBEB]/60 dark:bg-amber-950/20">
+                                                                <td
+                                                                    colSpan={7}
+                                                                    className="px-5 py-2.5"
+                                                                >
+                                                                    <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+                                                                        <label
+                                                                            htmlFor={`adjust-reason-${item.id}`}
+                                                                            className="shrink-0 text-xs font-medium text-[#92400E] dark:text-amber-200"
+                                                                        >
+                                                                            Alasan
+                                                                            penurunan{' '}
+                                                                            <span className="font-semibold">
+                                                                                {item.product_name ??
+                                                                                    item.raw_name}
+                                                                            </span>
+                                                                            :
+                                                                        </label>
+                                                                        <Input
+                                                                            id={`adjust-reason-${item.id}`}
+                                                                            required
+                                                                            placeholder="Alasan penurunan kuantitas (wajib diisi)"
+                                                                            value={
+                                                                                adjustReasons[
+                                                                                    item
+                                                                                        .id
+                                                                                ] ??
+                                                                                ''
+                                                                            }
+                                                                            onChange={(
+                                                                                e,
+                                                                            ) =>
+                                                                                setAdjustReasons(
+                                                                                    {
+                                                                                        ...adjustReasons,
+                                                                                        [item.id]:
+                                                                                            e
+                                                                                                .target
+                                                                                                .value,
+                                                                                    },
+                                                                                )
+                                                                            }
+                                                                            className="h-8 flex-1 bg-card text-xs"
+                                                                        />
+                                                                    </div>
+                                                                </td>
+                                                            </tr>
+                                                        )}
+                                                    </Fragment>
                                                 );
                                             })}
                                         </tbody>
@@ -944,184 +1484,187 @@ export default function OrderShow({
                                 </div>
                             )}
 
-                            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-4 py-3">
-                                <p className="text-xs text-muted-foreground">
-                                    {order.status === 'PAID' ||
-                                    order.status === 'SHIPPED'
-                                        ? 'Stok fisik telah dipotong atomik saat pembayaran lunas.'
-                                        : 'Stok fisik di gudang belum dipotong sampai pembayaran lunas.'}
+                            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/15 px-5 py-3.5">
+                                <p className="max-w-xs text-xs text-muted-foreground">
+                                    {order.status === 'SHIPPED'
+                                        ? 'Stok fisik telah dipotong otomatis saat pesanan dikirim.'
+                                        : order.status === 'PAID'
+                                          ? 'Pembayaran lunas. Stok dikunci tetap dan akan dipotong saat pesanan ditandai dikirim.'
+                                          : 'Stok sudah dipesan sementara, stok fisik di gudang belum dipotong.'}
                                 </p>
                                 <div className="text-right">
-                                    <span className="mr-2 text-xs text-muted-foreground">
-                                        Grand Total:
+                                    <span className="mr-2 text-sm font-semibold text-foreground">
+                                        Total Pesanan:
                                     </span>
-                                    <span className="tabular-data text-lg font-bold text-foreground">
+                                    <span className="tabular-data text-base font-bold text-foreground">
                                         {formatRupiah(liveGrandTotal)}
                                     </span>
                                 </div>
                             </div>
-                        </section>
 
-                        {isPendingApproval && (
-                            <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4">
-                                <div>
-                                    <h2 className="text-[15px] font-medium text-foreground">
-                                        Keputusan Persetujuan Manajer (HITL)
-                                    </h2>
-                                    <p className="text-xs text-muted-foreground">
-                                        {canApprove
-                                            ? 'Menyetujui akan mengunci stok (hard reserve), menerbitkan invoice PDF, dan membuat tautan pembayaran.'
-                                            : 'Butuh persetujuan Manajer. Akun Admin tidak dapat menyetujui atau menolak pesanan.'}
-                                    </p>
-                                </div>
-                                <div className="flex flex-wrap gap-2">
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        disabled={!canApprove}
-                                        onClick={() => setRejectOpen(true)}
-                                    >
-                                        Tolak Pesanan
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        disabled={!canApprove || approving}
-                                        onClick={handleApprove}
-                                        className="bg-[#059669] text-white hover:bg-[#047857]"
-                                    >
-                                        {approving && <Spinner />}
-                                        Approve & Eksekusi
-                                    </Button>
-                                </div>
-                            </section>
-                        )}
+                            {(order.buyer_decision || isPendingApproval) && (
+                                <div className="space-y-3 border-t border-border p-5">
+                                    {panelFooter && (
+                                        <div className="space-y-2">
+                                            {panelFooter}
+                                        </div>
+                                    )}
 
-                        {order.invoice && (
-                            <section className="rounded-lg border border-border bg-card p-4 text-sm">
-                                <h2 className="text-[15px] font-medium text-foreground">
-                                    Informasi Invoice & Pembayaran
-                                </h2>
-                                <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                                    <div>
-                                        <dt className="text-xs text-muted-foreground">
-                                            No. Invoice
-                                        </dt>
-                                        <dd className="font-mono text-xs font-semibold">
-                                            {order.invoice.invoice_no}
-                                        </dd>
-                                    </div>
-                                    <div>
-                                        <dt className="text-xs text-muted-foreground">
-                                            Status
-                                        </dt>
-                                        <dd>
-                                            <PillBadge
-                                                tone={
-                                                    order.invoice.status ===
-                                                    'PAID'
-                                                        ? 'emerald'
-                                                        : order.invoice
-                                                                .status ===
-                                                            'EXPIRED'
-                                                          ? 'rose'
-                                                          : 'amber'
-                                                }
-                                            >
-                                                {order.invoice.status}
-                                            </PillBadge>
-                                        </dd>
-                                    </div>
-                                    <div>
-                                        <dt className="text-xs text-muted-foreground">
-                                            Nominal
-                                        </dt>
-                                        <dd className="tabular-data font-medium">
-                                            {formatRupiah(order.invoice.amount)}
-                                        </dd>
-                                    </div>
-                                    <div>
-                                        <dt className="text-xs text-muted-foreground">
-                                            Tautan Bayar
-                                        </dt>
-                                        <dd>
-                                            {order.invoice.payment_url ? (
-                                                <a
-                                                    href={
-                                                        order.invoice
-                                                            .payment_url
-                                                    }
-                                                    target="_blank"
-                                                    rel="noreferrer"
-                                                    className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                                    {isPendingApproval && (
+                                        <>
+                                            <div className="space-y-1.5">
+                                                <Label
+                                                    htmlFor="manager-decision-note"
+                                                    className="text-xs font-semibold text-foreground"
                                                 >
-                                                    Buka Midtrans
-                                                    <ExternalLink
-                                                        className="size-3"
-                                                        aria-hidden="true"
-                                                    />
-                                                </a>
-                                            ) : (
-                                                <span className="text-xs text-muted-foreground">
-                                                    -
-                                                </span>
-                                            )}
-                                        </dd>
-                                    </div>
-                                </dl>
-                            </section>
-                        )}
+                                                    Catatan Keputusan Manajer
+                                                </Label>
+                                                <Textarea
+                                                    id="manager-decision-note"
+                                                    rows={2}
+                                                    value={managerNote}
+                                                    onChange={(e) =>
+                                                        setManagerNote(
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    placeholder="Wajib diisi jika menurunkan jumlah atau menolak pesanan."
+                                                    className="rounded-[8px] text-xs"
+                                                />
+                                            </div>
 
-                        {order.wa_messages.length > 0 && (
-                            <section className="rounded-lg border border-border bg-card p-4">
-                                <h2 className="text-[15px] font-medium text-foreground">
-                                    Pratinjau Pesan WhatsApp
-                                </h2>
-                                <ul className="mt-3 space-y-2.5">
-                                    {order.wa_messages.map((msg) => (
-                                        <li
-                                            key={msg.id}
-                                            className="rounded-md border border-border bg-muted/30 p-3 text-xs"
-                                        >
-                                            <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-                                                <span className="font-semibold text-foreground">
-                                                    {msg.direction === 'IN'
-                                                        ? 'Masuk (Pembeli)'
-                                                        : 'Keluar (Sistem)'}
-                                                </span>
-                                                <div className="flex items-center gap-2">
-                                                    <PillBadge
-                                                        tone={
-                                                            msg.status ===
-                                                            'FALLBACK'
-                                                                ? 'amber'
-                                                                : 'slate'
+                                            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    disabled={!canApprove}
+                                                    onClick={() => {
+                                                        if (
+                                                            !rejectReason &&
+                                                            managerNote.trim()
+                                                        ) {
+                                                            setRejectReason(
+                                                                managerNote.trim(),
+                                                            );
                                                         }
+                                                        setRejectOpen(true);
+                                                    }}
+                                                    className="h-9 rounded-[8px] text-xs font-medium"
+                                                >
+                                                    Tolak Pesanan
+                                                </Button>
+
+                                                <div className="flex flex-col items-end gap-1">
+                                                    <Button
+                                                        type="button"
+                                                        disabled={
+                                                            !canApprove ||
+                                                            approving
+                                                        }
+                                                        onClick={handleApprove}
+                                                        className="h-9 rounded-[8px] bg-[#312E81] px-4 text-xs font-medium text-white hover:bg-[#1E1B4B] dark:bg-primary dark:text-primary-foreground"
                                                     >
-                                                        {msg.status}
-                                                    </PillBadge>
-                                                    <span className="text-muted-foreground">
-                                                        {formatDateTime(
-                                                            msg.created_at,
+                                                        {approving ? (
+                                                            <Spinner />
+                                                        ) : (
+                                                            <Check
+                                                                className="size-3.5"
+                                                                aria-hidden="true"
+                                                            />
                                                         )}
+                                                        Setujui & Proses Pesanan
+                                                    </Button>
+                                                    <span className="text-right text-xs text-muted-foreground">
+                                                        {canApprove
+                                                            ? 'Stok dikunci, invoice PDF & tautan bayar Midtrans dikirim.'
+                                                            : 'Hanya akun Manajer yang dapat menyetujui atau menolak pesanan.'}
                                                     </span>
                                                 </div>
                                             </div>
-                                            <p className="whitespace-pre-line text-foreground/90">
-                                                {msg.body}
-                                            </p>
-                                        </li>
-                                    ))}
-                                </ul>
-                            </section>
-                        )}
+                                        </>
+                                    )}
+                                </div>
+                            )}
+                            {order.invoice && (
+                                <div className="border-t border-border px-5 py-4 text-sm">
+                                    <h2 className="text-base font-semibold text-foreground">
+                                        Informasi Invoice & Pembayaran
+                                    </h2>
+                                    <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                                        <div>
+                                            <dt className="text-xs text-muted-foreground">
+                                                No. Invoice
+                                            </dt>
+                                            <dd className="font-mono text-xs font-semibold">
+                                                {order.invoice.invoice_no}
+                                            </dd>
+                                        </div>
+                                        <div>
+                                            <dt className="text-xs text-muted-foreground">
+                                                Status
+                                            </dt>
+                                            <dd>
+                                                <PillBadge
+                                                    tone={
+                                                        order.invoice.status ===
+                                                        'PAID'
+                                                            ? 'emerald'
+                                                            : order.invoice
+                                                                    .status ===
+                                                                'EXPIRED'
+                                                              ? 'rose'
+                                                              : 'amber'
+                                                    }
+                                                >
+                                                    {formatInvoiceStatus(
+                                                        order.invoice.status,
+                                                    )}
+                                                </PillBadge>
+                                            </dd>
+                                        </div>
+                                        <div>
+                                            <dt className="text-xs text-muted-foreground">
+                                                Nominal
+                                            </dt>
+                                            <dd className="tabular-data text-xs font-semibold text-foreground">
+                                                {formatRupiah(
+                                                    order.invoice.amount,
+                                                )}
+                                            </dd>
+                                        </div>
+                                        <div>
+                                            <dt className="text-xs text-muted-foreground">
+                                                Tautan Bayar
+                                            </dt>
+                                            <dd>
+                                                {order.invoice.payment_url ? (
+                                                    <a
+                                                        href={
+                                                            order.invoice
+                                                                .payment_url
+                                                        }
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                                                    >
+                                                        Buka Midtrans
+                                                        <ExternalLink
+                                                            className="size-3"
+                                                            aria-hidden="true"
+                                                        />
+                                                    </a>
+                                                ) : (
+                                                    <span className="text-xs text-muted-foreground">
+                                                        -
+                                                    </span>
+                                                )}
+                                            </dd>
+                                        </div>
+                                    </dl>
+                                </div>
+                            )}
+                        </section>
                     </div>
-
-                    <AgentLogPanel
-                        title="Catatan Kerja Asisten AI"
-                        initialSteps={order.agent_steps}
-                        channelName={`orders.${order.id}`}
-                        reloadOnly={['order']}
-                    />
                 </div>
             </div>
 
@@ -1142,7 +1685,7 @@ export default function OrderShow({
                             <Label htmlFor="reject-reason">
                                 Alasan Internal Penolakan
                             </Label>
-                            <textarea
+                            <Textarea
                                 id="reject-reason"
                                 required
                                 rows={3}
@@ -1151,7 +1694,6 @@ export default function OrderShow({
                                     setRejectReason(e.target.value)
                                 }
                                 placeholder="Tuliskan alasan penolakan untuk catatan internal..."
-                                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                             />
                         </div>
                         <div className="flex justify-end gap-2">

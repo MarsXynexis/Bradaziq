@@ -7,6 +7,7 @@ use App\Enums\AnomalyFlag;
 use App\Enums\BuyerChannel;
 use App\Enums\BuyerDecision;
 use App\Enums\BuyerDecisionSource;
+use App\Enums\MessageStatus;
 use App\Enums\OrderSource;
 use App\Enums\OrderStatus;
 use App\Enums\ReservationStatus;
@@ -17,10 +18,12 @@ use App\Models\Product;
 use App\Models\SalesOrder;
 use App\Models\SalesOrderItem;
 use App\Models\User;
+use App\Services\AuditService;
 use App\Services\FulfillmentService;
 use App\Services\InboundMessageRouter;
 use App\Services\OrderDecisionService;
 use App\Services\PdfDocumentService;
+use App\Services\WhatsAppService;
 use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,10 +41,13 @@ class SalesOrderController extends Controller
         $search = trim((string) $request->query('q', ''));
         $statusFilter = trim((string) $request->query('status', ''));
         $sourceFilter = trim((string) $request->query('source', ''));
+        $dateFrom = trim((string) $request->query('date_from', ''));
+        $dateTo = trim((string) $request->query('date_to', ''));
 
         $query = SalesOrder::query()
-            ->with('buyer')
+            ->with(['buyer', 'parentOrder:id,order_code'])
             ->withCount('items')
+            ->withSum('items as backorder_total', 'backorder_qty')
             ->latest('created_at')
             ->latest('id');
 
@@ -61,15 +67,27 @@ class SalesOrderController extends Controller
             $query->where('source', $sourceFilter);
         }
 
-        $orders = $query->paginate(15)->withQueryString()->through(fn (SalesOrder $order): array => [
+        if ($dateFrom !== '') {
+            $query->whereDate('created_at', '>=', $dateFrom);
+        }
+
+        if ($dateTo !== '') {
+            $query->whereDate('created_at', '<=', $dateTo);
+        }
+
+        $orders = $query->paginate(200)->withQueryString()->through(fn (SalesOrder $order): array => [
             'id' => $order->id,
             'order_code' => $order->order_code,
+            'parent_order_id' => $order->parent_order_id,
+            'parent_order_code' => $order->parentOrder?->order_code,
             'buyer_id' => $order->buyer_id,
             'buyer_name' => $order->buyer->store_name ?? 'Mitra Belum Terdaftar',
             'source' => $order->source->value,
             'status' => $order->status->value,
             'revision' => $order->revision,
             'items_count' => (int) ($order->items_count ?? 0),
+            'backorder_total' => (int) ($order->backorder_total ?? 0),
+            'has_backorder' => ((int) ($order->backorder_total ?? 0)) > 0,
             'total_amount' => $order->total_amount,
             'anomaly_flags' => $order->anomaly_flags ?? [],
             'created_at' => $order->created_at?->toIso8601String(),
@@ -91,6 +109,8 @@ class SalesOrderController extends Controller
                 'q' => $search,
                 'status' => $statusFilter,
                 'source' => $sourceFilter,
+                'date_from' => $dateFrom,
+                'date_to' => $dateTo,
             ],
             'statusCounts' => $statusCounts,
         ]);
@@ -101,7 +121,7 @@ class SalesOrderController extends Controller
         $flaggedOnly = $request->boolean('flagged');
 
         $allPending = SalesOrder::query()
-            ->with(['buyer', 'items'])
+            ->with(['buyer', 'items.product', 'backorders:id,parent_order_id,order_code'])
             ->where('status', OrderStatus::PENDING_APPROVAL)
             ->orderBy('created_at')
             ->orderBy('id')
@@ -113,19 +133,39 @@ class SalesOrderController extends Controller
             ? $allPending->filter(fn (SalesOrder $order): bool => ($order->anomaly_flags ?? []) !== [])->values()
             : $allPending;
 
-        $orders = $filtered->map(fn (SalesOrder $order): array => [
-            'id' => $order->id,
-            'order_code' => $order->order_code,
-            'buyer_name' => $order->buyer->store_name ?? 'Mitra Belum Terdaftar',
-            'source' => $order->source->value,
-            'status' => $order->status->value,
-            'items_count' => $order->items->count(),
-            'total_amount' => $order->total_amount,
-            'anomaly_flags' => $order->anomaly_flags ?? [],
-            'buyer_decision' => $order->buyer_decision?->value,
-            'buyer_decision_source' => $order->buyer_decision_source?->value,
-            'created_at' => $order->created_at?->toIso8601String(),
-        ])->all();
+        $orders = $filtered->map(function (SalesOrder $order): array {
+            $partialItem = $order->items->first(fn (SalesOrderItem $item): bool => $item->backorder_qty > 0);
+            $summary = $partialItem instanceof SalesOrderItem
+                ? sprintf(
+                    '%s %d/%d %s, %d menunggu stok',
+                    $partialItem->product->name ?? $partialItem->raw_name,
+                    $partialItem->fulfillable_qty,
+                    $partialItem->requested_qty,
+                    $partialItem->product->unit ?? $partialItem->raw_unit ?? 'unit',
+                    $partialItem->backorder_qty,
+                )
+                : ($order->agent_summary ?: 'Seluruh stok tersedia, konfirmasi pembeli lengkap');
+
+            return [
+                'id' => $order->id,
+                'order_code' => $order->order_code,
+                'buyer_name' => $order->buyer->store_name ?? 'Mitra Belum Terdaftar',
+                'buyer_phone' => $order->buyer?->phone,
+                'source' => $order->source->value,
+                'status' => $order->status->value,
+                'items_count' => $order->items->count(),
+                'fulfillable_total' => (int) $order->items->sum('fulfillable_qty'),
+                'backorder_total' => (int) $order->items->sum('backorder_qty'),
+                'backorder_codes' => $order->backorders->pluck('order_code')->values()->all(),
+                'total_amount' => $order->total_amount,
+                'anomaly_flags' => $order->anomaly_flags ?? [],
+                'buyer_decision' => $order->buyer_decision?->value,
+                'buyer_decision_source' => $order->buyer_decision_source?->value,
+                'summary' => $summary,
+                'has_backorder' => $order->items->contains(fn (SalesOrderItem $item): bool => $item->backorder_qty > 0),
+                'created_at' => $order->created_at?->toIso8601String(),
+            ];
+        })->all();
 
         return Inertia::render('orders/approvals', [
             'orders' => $orders,
@@ -493,7 +533,7 @@ class SalesOrderController extends Controller
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', "Pembayaran DEMO berhasil disimulasikan untuk {$salesOrder->order_code}. Stok dipotong dan DO terbit.");
+        return back()->with('success', "Pembayaran DEMO berhasil disimulasikan untuk {$salesOrder->order_code}. Stok terkunci menunggu pengiriman dan DO terbit.");
     }
 
     public function ship(Request $request, SalesOrder $salesOrder, FulfillmentService $fulfillment): RedirectResponse
@@ -510,5 +550,47 @@ class SalesOrderController extends Controller
         }
 
         return back()->with('success', "Pesanan {$salesOrder->order_code} ditandai dikirim.");
+    }
+
+    public function sendMessage(
+        Request $request,
+        SalesOrder $salesOrder,
+        WhatsAppService $whatsapp,
+        AuditService $audit,
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'body' => ['required', 'string', 'max:2000'],
+        ]);
+
+        $salesOrder->loadMissing('buyer');
+        if ($salesOrder->buyer === null) {
+            return back()->with('error', 'Pesanan ini belum terhubung ke mitra pembeli.');
+        }
+
+        $body = trim((string) $validated['body']);
+        $message = $whatsapp->sendText($salesOrder->buyer, $body, $salesOrder);
+
+        /** @var User $actor */
+        $actor = $request->user();
+        $audit->log(
+            $actor,
+            'order.message_sent',
+            'sales_order',
+            $salesOrder->id,
+            null,
+            [
+                'wa_message_id' => $message->id,
+                'status' => $message->status->value,
+                'preview' => mb_substr($body, 0, 160),
+            ],
+            "Pesan dikirim ke {$salesOrder->buyer->store_name}",
+        );
+
+        return back()->with(
+            'success',
+            $message->status === MessageStatus::FALLBACK
+                ? 'Pesan dicatat (tidak terkirim ke WhatsApp eksternal).'
+                : "Pesan berhasil dikirim ke {$salesOrder->buyer->store_name}.",
+        );
     }
 }

@@ -1,4 +1,4 @@
-# DESIGN.md: NusaSupply (Agentic B2B ERP)
+# DESIGN.md: PasokIN (Agentic B2B ERP)
 
 Acuan visual diekstrak langsung dari file Figma `DPTEgj7FzKZe3e9u6k4kJg` (`Design 1`: Moodboard Warna & Tipografi, Login, 15 layar operasional ERP, dan 3 modal/drawer).
 

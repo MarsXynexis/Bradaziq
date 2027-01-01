@@ -335,16 +335,20 @@ test('midtrans webhook validates signature, deducts stock once on duplicate sett
 
     expect($paid1->status)->toBe(OrderStatus::PAID)
         ->and($paid2->status)->toBe(OrderStatus::PAID)
-        ->and($indomie->fresh()->on_hand)->toBe($startOnHand - 10)
+        ->and($indomie->fresh()->on_hand)->toBe($startOnHand)
+        ->and($indomie->fresh()->availableQty())->toBe($startOnHand - 10)
         ->and(Payment::query()->where('transaction_id', 'mid-tx-unique-1')->count())->toBe(1)
-        ->and(StockMovement::query()->where('ref_type', 'sales_order')->where('ref_id', $order->id)->count())->toBe(1)
+        ->and(StockMovement::query()->where('ref_type', 'sales_order')->where('ref_id', $order->id)->count())->toBe(0)
         ->and($paid1->deliveryOrder)->not->toBeNull()
         ->and(Storage::disk('local')->exists($paid1->deliveryOrder->pdf_path))->toBeTrue();
 
-    // Ship order (FR-EXE-10).
+    // Ship order (FR-EXE-10) deducts physical stock once.
     $shipped = $fulfillment->markShipped($paid1, $admin);
     expect($shipped->status)->toBe(OrderStatus::SHIPPED)
-        ->and($shipped->deliveryOrder->shipped_at)->not->toBeNull();
+        ->and($shipped->deliveryOrder->shipped_at)->not->toBeNull()
+        ->and($indomie->fresh()->on_hand)->toBe($startOnHand - 10)
+        ->and($indomie->fresh()->availableQty())->toBe($startOnHand - 10)
+        ->and(StockMovement::query()->where('ref_type', 'sales_order')->where('ref_id', $order->id)->count())->toBe(1);
 
     // Expiry releases hard reserve (FR-EXE-05).
     $orderExpire = $fulfillment->approveOrder(createPendingOrder($buyer, $indomie, 5, 5, 118000), $manager);

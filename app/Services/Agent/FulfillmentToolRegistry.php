@@ -94,6 +94,16 @@ class FulfillmentToolRegistry
                     $ctx->extraInputTokens += $result['usage']['input_tokens'];
                     $ctx->extraOutputTokens += $result['usage']['output_tokens'];
 
+                    if (
+                        $ctx->trigger === AgentTrigger::NEW_ORDER
+                        && $ctx->order->raw_file_path === null
+                        && count($result['items']) === 0
+                    ) {
+                        $ctx->noOrderItemsFound = true;
+                    } else {
+                        $ctx->noOrderItemsFound = false;
+                    }
+
                     return [
                         'ok' => true,
                         'summary' => count($result['items']).' item berhasil diekstrak.',
@@ -178,7 +188,7 @@ class FulfillmentToolRegistry
 
                     return [
                         'ok' => true,
-                        'summary' => 'Pembeli belum terdaftar (UNKNOWN_BUYER).',
+                        'summary' => 'Pembeli belum terdaftar.',
                         'data' => [
                             'buyer_id' => null,
                             'name' => null,
@@ -500,7 +510,7 @@ class FulfillmentToolRegistry
                         return [
                             'ok' => false,
                             'error' => 'GUARDRAIL_VIOLATION',
-                            'summary' => 'Guardrail menolak create_draft_order: match_products belum dijalankan.',
+                            'summary' => 'Pemeriksaan menolak pembuatan draf: pencocokan produk belum dijalankan.',
                             'data' => [
                                 'error' => 'GUARDRAIL_VIOLATION',
                                 'message' => 'Jalankan match_products terlebih dahulu sebelum membuat draf pesanan.',
@@ -521,7 +531,7 @@ class FulfillmentToolRegistry
                             return [
                                 'ok' => false,
                                 'error' => 'GUARDRAIL_VIOLATION',
-                                'summary' => "Guardrail menolak create_draft_order: produk #{$pid} belum dicek stok/harga.",
+                                'summary' => "Pemeriksaan menolak pembuatan draf: produk #{$pid} belum dicek stok/harga.",
                                 'data' => [
                                     'error' => 'GUARDRAIL_VIOLATION',
                                     'message' => "Pastikan check_warehouse_stock dan calculate_volume_price sudah berhasil dipanggil untuk product_id {$pid} sebelum create_draft_order.",
@@ -762,7 +772,7 @@ class FulfillmentToolRegistry
                                 agentRunId: $ctx->run->id,
                                 toolName: 'admin_review',
                                 toolTier: ToolTier::DRAFT,
-                                outputSummary: 'Menunggu Tinjauan Admin (NEEDS_REVIEW): '.implode(', ', $uniqueFlags),
+                                outputSummary: 'Menunggu Tinjauan Admin: '.implode(', ', $uniqueFlags),
                                 outputJson: ['flags' => $uniqueFlags],
                             );
                         };
@@ -813,7 +823,7 @@ class FulfillmentToolRegistry
                         return [
                             'ok' => false,
                             'error' => 'INVALID_ORDER',
-                            'summary' => 'sales_order_id tidak sesuai dengan pesanan yang sedang diproses.',
+                            'summary' => 'ID pesanan tidak sesuai dengan pesanan yang sedang diproses.',
                             'data' => ['error' => 'sales_order_id tidak sesuai dengan run saat ini.'],
                         ];
                     }
@@ -899,7 +909,7 @@ class FulfillmentToolRegistry
                         return [
                             'ok' => false,
                             'error' => 'INVALID_ORDER',
-                            'summary' => 'sales_order_id tidak sesuai dengan pesanan yang sedang diproses.',
+                            'summary' => 'ID pesanan tidak sesuai dengan pesanan yang sedang diproses.',
                             'data' => ['error' => 'INVALID_ORDER'],
                         ];
                     }
@@ -973,7 +983,7 @@ class FulfillmentToolRegistry
                         return [
                             'ok' => false,
                             'error' => 'INVALID_ORDER',
-                            'summary' => 'sales_order_id tidak sesuai dengan pesanan aktif.',
+                            'summary' => 'ID pesanan tidak sesuai dengan pesanan aktif.',
                             'data' => ['error' => 'INVALID_ORDER'],
                         ];
                     }
@@ -1091,6 +1101,7 @@ class FulfillmentToolRegistry
                             }
                         }
 
+                        $so->order_code = $this->decisions->generateRevisionOrderCode($so);
                         $so->revision += 1;
                         $so->total_amount = $total;
                         $so->anomaly_flags = array_values(array_unique($flags));
@@ -1107,9 +1118,10 @@ class FulfillmentToolRegistry
 
                     return [
                         'ok' => true,
-                        'summary' => "Revisi rev.{$revisedOrder->revision} disimpan dan konfirmasi baru dikirim.",
+                        'summary' => "Revisi {$revisedOrder->order_code} (rev.{$revisedOrder->revision}) disimpan dan konfirmasi baru dikirim.",
                         'data' => [
                             'sales_order_id' => $revisedOrder->id,
+                            'order_code' => $revisedOrder->order_code,
                             'new_revision' => $revisedOrder->revision,
                             'total_amount' => $revisedOrder->total_amount,
                             'status' => $revisedOrder->status->value,

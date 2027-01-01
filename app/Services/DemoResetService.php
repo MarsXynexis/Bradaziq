@@ -99,25 +99,106 @@ class DemoResetService
             Storage::disk('local')->deleteDirectory('documents');
             Storage::disk('local')->deleteDirectory('po');
 
-            if (config('queue.default') === 'redis') {
-                foreach (['agent', 'default'] as $queueName) {
-                    try {
-                        Artisan::call('queue:clear', [
-                            'connection' => 'redis',
-                            '--queue' => $queueName,
-                            '--force' => true,
-                        ]);
-                    } catch (Throwable) {
-                        // Ignore Redis flush failures during reset if broker is unreachable.
-                    }
-                }
-            }
+            $this->clearRedisQueues();
 
             Cache::put(self::COOLDOWN_CACHE_KEY, time(), self::COOLDOWN_SECONDS * 2);
         });
 
         if ($acquired === false) {
             throw new DomainException('Reset data demo sedang berlangsung. Harap tunggu sebentar.');
+        }
+    }
+
+    /**
+     * Clear all orders, approval queue, agent logs, WA messages, invoices/payments/DOs,
+     * reservations, order-linked stock movements, and queued jobs while preserving master data.
+     *
+     * @return array{orders_deleted: int, queue_jobs_deleted: int}
+     */
+    public function clearOrdersAndQueue(User $manager): array
+    {
+        if (! $manager->isManager()) {
+            throw new DomainException('Hanya Manajer yang dapat mereset pesanan dan antrean.');
+        }
+
+        /** @var array{orders_deleted: int, queue_jobs_deleted: int}|false $result */
+        $result = Cache::lock(self::LOCK_CACHE_KEY, self::COOLDOWN_SECONDS)->get(function () use ($manager): array {
+            $summary = DB::transaction(function () use ($manager): array {
+                $ordersDeleted = SalesOrder::query()->count();
+
+                AgentStep::query()->delete();
+                AgentRun::query()->delete();
+                WaMessage::query()->delete();
+                Payment::query()->delete();
+                Invoice::query()->delete();
+                DeliveryOrder::query()->delete();
+                StockReservation::query()->delete();
+                StockMovement::query()->where('ref_type', 'sales_order')->delete();
+                SalesOrderItem::query()->delete();
+                SalesOrder::query()->whereNotNull('parent_order_id')->update(['parent_order_id' => null]);
+                SalesOrder::query()->delete();
+
+                $jobsDeleted = 0;
+
+                if (Schema::hasTable('jobs')) {
+                    $jobsDeleted += DB::table('jobs')->delete();
+                }
+
+                if (Schema::hasTable('failed_jobs')) {
+                    $jobsDeleted += DB::table('failed_jobs')->delete();
+                }
+
+                $this->audit->log(
+                    $manager,
+                    'demo.clear_orders',
+                    'system',
+                    0,
+                    null,
+                    [
+                        'cleared_by' => $manager->email,
+                        'orders_deleted' => $ordersDeleted,
+                        'queue_jobs_deleted' => $jobsDeleted,
+                    ],
+                    'Reset pesanan dan antrean oleh Manajer',
+                );
+
+                return [
+                    'orders_deleted' => $ordersDeleted,
+                    'queue_jobs_deleted' => $jobsDeleted,
+                ];
+            });
+
+            Storage::disk('local')->deleteDirectory('documents');
+            Storage::disk('local')->deleteDirectory('po');
+
+            $this->clearRedisQueues();
+
+            return $summary;
+        });
+
+        if ($result === false) {
+            throw new DomainException('Proses reset sedang berlangsung. Harap tunggu sebentar.');
+        }
+
+        return $result;
+    }
+
+    private function clearRedisQueues(): void
+    {
+        if (config('queue.default') !== 'redis') {
+            return;
+        }
+
+        foreach (['agent', 'default'] as $queueName) {
+            try {
+                Artisan::call('queue:clear', [
+                    'connection' => 'redis',
+                    '--queue' => $queueName,
+                    '--force' => true,
+                ]);
+            } catch (Throwable) {
+                // Ignore Redis flush failures during reset if broker is unreachable.
+            }
         }
     }
 }

@@ -42,6 +42,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('orders/{salesOrder}/reject', [SalesOrderController::class, 'reject'])->name('orders.reject');
     Route::post('orders/{salesOrder}/simulate-payment', [SalesOrderController::class, 'simulatePayment'])->name('orders.simulate-payment');
     Route::post('orders/{salesOrder}/ship', [SalesOrderController::class, 'ship'])->name('orders.ship');
+    Route::post('orders/{salesOrder}/messages', [SalesOrderController::class, 'sendMessage'])->middleware('throttle:20,1')->name('orders.messages.send');
 
     Route::get('simulator', [SimulatorController::class, 'index'])->name('simulator.index');
     Route::post('simulator/{buyer}/messages', [SimulatorController::class, 'sendMessage'])->middleware('throttle:10,1')->name('simulator.messages');
@@ -62,6 +63,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('demo-settings', [DemoSettingsController::class, 'index'])->name('demo.settings');
     Route::post('demo-settings/check', [DemoSettingsController::class, 'checkIntegrations'])->name('demo.check');
+    Route::post('demo/clear-orders', [DemoSettingsController::class, 'clearOrders'])->name('demo.clear-orders');
     Route::post('demo/reset', [DemoSettingsController::class, 'reset'])->name('demo.reset');
 });
 

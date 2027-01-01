@@ -37,6 +37,8 @@ class AgentRunContext
 
     public bool $needsReview = false;
 
+    public bool $noOrderItemsFound = false;
+
     public function __construct(
         public SalesOrder $order,
         public AgentRun $run,

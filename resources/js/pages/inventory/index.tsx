@@ -1,10 +1,15 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, useForm } from '@inertiajs/react';
 import { Plus, Search } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { GoodsReceiptDrawer } from '@/components/erp/goods-receipt-drawer';
+import {
+    buildClientPaginator,
+    PaginationBar,
+} from '@/components/erp/pagination-bar';
 import { PillBadge } from '@/components/erp/status-badge';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import {
     Dialog,
     DialogContent,
@@ -14,8 +19,18 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
-import { formatDateTime, formatRupiah } from '@/lib/format';
+import { Textarea } from '@/components/ui/textarea';
+import { useLiveReload } from '@/hooks/use-live-reload';
+import { formatDateTime } from '@/lib/format';
+import { formatEntityType } from '@/lib/labels';
 import { cn } from '@/lib/utils';
 import type { BreadcrumbItem, Paginated, ProductOption } from '@/types';
 
@@ -26,6 +41,9 @@ type StockProduct = {
     unit: string;
     on_hand: number;
     reserved: number;
+    soft_reserved?: number;
+    hard_reserved?: number;
+    waiting_stock_qty?: number;
     available: number;
     min_stock: number;
     is_active: boolean;
@@ -68,7 +86,7 @@ type BackorderRow = {
 
 type Props = {
     tab: 'stock' | 'movements' | 'backorders';
-    filters: { q: string; low: boolean };
+    filters: { q: string; low: boolean; mq?: string; mtype?: string };
     products: StockProduct[];
     allProducts: ProductOption[];
     movements: Paginated<MovementRow>;
@@ -81,6 +99,15 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Stok & Barang Masuk', href: '/inventory' },
 ];
 
+const MOVEMENT_META: Record<
+    string,
+    { label: string; tone: 'slate' | 'amber' | 'indigo' | 'rose' | 'emerald' }
+> = {
+    IN: { label: 'Barang Masuk', tone: 'slate' },
+    OUT: { label: 'Dikirim', tone: 'slate' },
+    ADJUST: { label: 'Penyesuaian', tone: 'amber' },
+};
+
 export default function InventoryIndex({
     tab,
     filters,
@@ -90,33 +117,90 @@ export default function InventoryIndex({
     backorders,
     canAdjustStock,
 }: Props) {
+    const [activeTab, setActiveTab] = useState<'stock' | 'movements'>(
+        tab === 'movements' ? 'movements' : 'stock',
+    );
     const [receiptOpen, setReceiptOpen] = useState(false);
     const [search, setSearch] = useState(filters.q);
+    const [lowOnly, setLowOnly] = useState(filters.low);
+    const [movementSearch, setMovementSearch] = useState(filters.mq ?? '');
+    const [movementType, setMovementType] = useState(filters.mtype ?? '');
+    const [movementPage, setMovementPage] = useState(1);
     const [adjustProduct, setAdjustProduct] = useState<StockProduct | null>(
         null,
     );
+
+    useLiveReload({
+        only: ['products', 'movements', 'backorders', 'navCounts'],
+        channelName: 'agent-feed',
+        intervalMs: 6000,
+        enabled: !receiptOpen && adjustProduct === null,
+    });
 
     const adjustForm = useForm({
         delta_qty: '0',
         reason: '',
     });
 
-    const switchTab = (nextTab: 'stock' | 'movements' | 'backorders') => {
-        router.get(
-            '/inventory',
-            { tab: nextTab, q: filters.q, low: filters.low ? 1 : undefined },
-            { preserveState: true, replace: true },
-        );
-    };
+    const filteredProducts = useMemo(() => {
+        const q = search.trim().toLowerCase();
 
-    const handleSearch = (e: React.FormEvent) => {
-        e.preventDefault();
-        router.get(
-            '/inventory',
-            { tab: 'stock', q: search, low: filters.low ? 1 : undefined },
-            { preserveState: true, replace: true },
-        );
-    };
+        return products
+            .filter((p) => {
+                if (lowOnly && !p.is_low_stock) {
+                    return false;
+                }
+                if (
+                    q &&
+                    !p.sku.toLowerCase().includes(q) &&
+                    !p.name.toLowerCase().includes(q)
+                ) {
+                    return false;
+                }
+                return true;
+            })
+            .sort((a, b) => {
+                const aWait = a.waiting_stock_qty ?? 0;
+                const bWait = b.waiting_stock_qty ?? 0;
+                if ((aWait > 0) !== (bWait > 0)) {
+                    return bWait > 0 ? 1 : -1;
+                }
+                if (bWait !== aWait) {
+                    return bWait - aWait;
+                }
+                return a.name.localeCompare(b.name);
+            });
+    }, [products, search, lowOnly]);
+
+    const filteredMovements = useMemo(() => {
+        const q = movementSearch.trim().toLowerCase();
+
+        return movements.data.filter((m) => {
+            if (movementType && m.type !== movementType) {
+                return false;
+            }
+            if (q) {
+                const haystack = [
+                    m.product_sku,
+                    m.product_name,
+                    m.ref_type ?? '',
+                    formatEntityType(m.ref_type),
+                    m.note ?? '',
+                ]
+                    .join(' ')
+                    .toLowerCase();
+                if (!haystack.includes(q)) {
+                    return false;
+                }
+            }
+            return true;
+        });
+    }, [movements.data, movementSearch, movementType]);
+
+    const paginatedMovements = useMemo(
+        () => buildClientPaginator(filteredMovements, movementPage, 20),
+        [filteredMovements, movementPage],
+    );
 
     const handleAdjustSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -136,19 +220,19 @@ export default function InventoryIndex({
             <Head title="Stok & Barang Masuk" />
 
             <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 p-4 md:p-6">
-                <div className="flex flex-wrap items-end justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h1 className="text-2xl font-bold text-foreground">
+                        <h1 className="text-3xl font-bold text-foreground">
                             Stok & Barang Masuk
                         </h1>
                         <p className="mt-1 text-sm text-muted-foreground">
-                            Pantau stok fisik, reservasi aktif, riwayat mutasi,
-                            dan antrean backorder FIFO.
+                            Pantau stok fisik, stok dipesan, dan riwayat
+                            keluar-masuk barang.
                         </p>
                     </div>
                     <Button
                         type="button"
-                        className="min-h-[40px]"
+                        className="h-9 rounded-[8px] bg-[#312E81] px-4 text-xs font-medium text-white hover:bg-[#1E1B4B] dark:bg-primary dark:text-primary-foreground"
                         onClick={() => setReceiptOpen(true)}
                     >
                         <Plus className="size-4" aria-hidden="true" />
@@ -159,47 +243,42 @@ export default function InventoryIndex({
                 <div
                     role="tablist"
                     aria-label="Bagian inventaris"
-                    className="flex flex-wrap gap-1 rounded-lg border border-border bg-card p-1"
+                    className="inline-flex w-fit flex-wrap gap-1 rounded-[10px] border border-border bg-card p-1"
                 >
                     {(
                         [
-                            {
-                                id: 'stock',
-                                label: `Ringkasan Stok (${products.length})`,
-                            },
+                            { id: 'stock', label: 'Ringkasan Stok' },
                             { id: 'movements', label: 'Riwayat Mutasi' },
-                            {
-                                id: 'backorders',
-                                label: `Pesanan Menunggu Stok (${backorders.length})`,
-                            },
                         ] as const
                     ).map((item) => (
-                        <button
+                        <Button
                             key={item.id}
                             type="button"
+                            variant={activeTab === item.id ? 'default' : 'ghost'}
+                            size="sm"
                             role="tab"
-                            aria-selected={tab === item.id}
-                            onClick={() => switchTab(item.id)}
+                            aria-selected={activeTab === item.id}
+                            onClick={() => setActiveTab(item.id)}
                             className={cn(
-                                'min-h-[38px] rounded-md px-3.5 text-sm font-medium transition-colors',
-                                tab === item.id
-                                    ? 'bg-primary text-primary-foreground'
-                                    : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                                'h-8 rounded-[6px] px-3.5 text-xs font-medium',
+                                activeTab === item.id
+                                    ? 'bg-[#312E81] text-white hover:bg-[#1E1B4B] dark:bg-primary dark:text-primary-foreground'
+                                    : 'text-muted-foreground hover:text-foreground',
                             )}
                         >
                             {item.label}
-                        </button>
+                        </Button>
                     ))}
                 </div>
 
-                {tab === 'stock' && (
-                    <section className="rounded-lg border border-border bg-card">
-                        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4">
-                            <form
-                                onSubmit={handleSearch}
-                                className="flex min-w-[240px] flex-1 gap-2"
-                            >
-                                <div className="relative flex-1">
+                {activeTab === 'stock' && (
+                    <div className="space-y-4">
+                        <Card className="gap-0 rounded-[12px] border-border bg-card p-3.5 shadow-none">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <form
+                                    onSubmit={(e) => e.preventDefault()}
+                                    className="relative min-w-[240px] flex-1"
+                                >
                                     <Search
                                         className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
                                         aria-hidden="true"
@@ -210,345 +289,429 @@ export default function InventoryIndex({
                                         onChange={(e) =>
                                             setSearch(e.target.value)
                                         }
-                                        placeholder="Cari SKU atau nama produk..."
+                                        placeholder="Cari kode atau nama produk..."
                                         aria-label="Cari produk"
-                                        className="h-10 pl-9"
+                                        className="h-9 rounded-[8px] pl-9 text-xs"
                                     />
-                                </div>
-                                <Button type="submit" variant="secondary">
-                                    Cari
-                                </Button>
-                            </form>
-                            <Button
-                                type="button"
-                                variant={filters.low ? 'default' : 'outline'}
-                                onClick={() =>
-                                    router.get('/inventory', {
-                                        tab: 'stock',
-                                        q: filters.q,
-                                        low: filters.low ? undefined : 1,
-                                    })
-                                }
-                            >
-                                Hanya Stok Menipis
-                            </Button>
-                        </div>
+                                </form>
 
-                        {products.length === 0 ? (
-                            <p className="px-4 py-10 text-center text-sm text-muted-foreground">
-                                Tidak ada produk sesuai filter.
-                            </p>
-                        ) : (
-                            <div className="overflow-x-auto">
-                                <table className="w-full min-w-[700px] text-left text-sm">
-                                    <thead className="border-b border-border bg-muted/40 text-xs font-medium text-muted-foreground">
-                                        <tr>
-                                            <th className="px-4 py-3">SKU</th>
-                                            <th className="px-4 py-3">
-                                                Produk
-                                            </th>
-                                            <th className="px-4 py-3 text-right">
-                                                Fisik (on_hand)
-                                            </th>
-                                            <th className="px-4 py-3 text-right">
-                                                Reserved
-                                            </th>
-                                            <th className="px-4 py-3 text-right">
-                                                Tersedia
-                                            </th>
-                                            <th className="px-4 py-3 text-right">
-                                                Min. Stok
-                                            </th>
-                                            <th className="px-4 py-3">
-                                                Status
-                                            </th>
-                                            {canAdjustStock && (
-                                                <th className="px-4 py-3 text-right">
-                                                    Aksi
-                                                </th>
+                                <button
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={lowOnly}
+                                    onClick={() => setLowOnly((prev) => !prev)}
+                                    className="inline-flex h-9 items-center gap-2.5 text-xs font-medium text-foreground"
+                                >
+                                    <span
+                                        aria-hidden="true"
+                                        className={cn(
+                                            'relative inline-flex h-5 w-9 shrink-0 rounded-full border transition-colors',
+                                            lowOnly
+                                                ? 'border-[#312E81] bg-[#312E81]'
+                                                : 'border-border bg-muted',
+                                        )}
+                                    >
+                                        <span
+                                            className={cn(
+                                                'absolute top-0.5 size-3.5 rounded-full bg-white transition-transform',
+                                                lowOnly
+                                                    ? 'translate-x-4'
+                                                    : 'translate-x-0.5',
                                             )}
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-border">
-                                        {products.map((p) => (
-                                            <tr
-                                                key={p.id}
-                                                className="hover:bg-muted/30"
-                                            >
-                                                <td className="px-4 py-3 font-mono text-xs font-semibold">
-                                                    {p.sku}
-                                                </td>
-                                                <td className="px-4 py-3">
-                                                    <span className="font-medium text-foreground">
-                                                        {p.name}
-                                                    </span>
-                                                    <span className="ml-1.5 text-xs text-muted-foreground">
-                                                        ({p.unit})
-                                                    </span>
-                                                </td>
-                                                <td className="tabular-data px-4 py-3 text-right">
-                                                    {p.on_hand}
-                                                </td>
-                                                <td className="tabular-data px-4 py-3 text-right text-muted-foreground">
-                                                    {p.reserved}
-                                                </td>
-                                                <td className="tabular-data px-4 py-3 text-right font-semibold">
-                                                    {p.available}
-                                                </td>
-                                                <td className="tabular-data px-4 py-3 text-right text-muted-foreground">
-                                                    {p.min_stock}
-                                                </td>
-                                                <td className="px-4 py-3">
-                                                    {p.available === 0 ? (
-                                                        <PillBadge tone="rose">
-                                                            Habis
-                                                        </PillBadge>
-                                                    ) : p.is_low_stock ? (
-                                                        <PillBadge tone="amber">
-                                                            Menipis
-                                                        </PillBadge>
-                                                    ) : (
-                                                        <PillBadge tone="emerald">
-                                                            Aman
-                                                        </PillBadge>
-                                                    )}
-                                                </td>
+                                        />
+                                    </span>
+                                    <span>Hanya Stok Menipis</span>
+                                </button>
+                            </div>
+                        </Card>
+
+                        <Card className="gap-0 overflow-hidden rounded-[12px] border-border bg-card py-0 shadow-none">
+                            {filteredProducts.length === 0 ? (
+                                <p className="px-4 py-12 text-center text-sm text-muted-foreground">
+                                    Tidak ada produk sesuai filter.
+                                </p>
+                            ) : (
+                                <div className="overflow-x-auto">
+                                    <table className="w-full min-w-[820px] text-left text-sm">
+                                        <thead className="border-b border-border bg-muted/30 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                                            <tr>
+                                                <th className="w-[120px] px-5 py-2.5 whitespace-nowrap">
+                                                    Kode
+                                                </th>
+                                                <th className="min-w-[200px] px-3 py-2.5">
+                                                    Produk & Satuan
+                                                </th>
+                                                <th className="w-[96px] px-2.5 py-2.5 text-center leading-tight">
+                                                    Stok Fisik
+                                                </th>
+                                                <th className="w-[84px] px-2.5 py-2.5 text-center whitespace-nowrap">
+                                                    Dipesan
+                                                </th>
+                                                <th className="w-[236px] px-3 py-2.5">
+                                                    Sisa Stok Tersedia
+                                                </th>
+                                                <th className="w-[96px] px-2.5 py-2.5 text-center leading-tight">
+                                                    Menunggu Stok
+                                                </th>
+                                                <th className="w-[116px] px-3 py-2.5 text-center whitespace-nowrap">
+                                                    Status
+                                                </th>
                                                 {canAdjustStock && (
-                                                    <td className="px-4 py-3 text-right">
-                                                        <Button
-                                                            type="button"
-                                                            variant="outline"
-                                                            size="sm"
-                                                            onClick={() =>
-                                                                setAdjustProduct(
-                                                                    p,
-                                                                )
-                                                            }
-                                                        >
-                                                            Opname
-                                                        </Button>
-                                                    </td>
+                                                    <th className="w-[112px] px-5 py-2.5 text-right whitespace-nowrap">
+                                                        Aksi
+                                                    </th>
                                                 )}
                                             </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        )}
-                    </section>
-                )}
+                                        </thead>
+                                        <tbody className="divide-y divide-border">
+                                            {filteredProducts.map((p) => {
+                                                const maxScale = Math.max(
+                                                    p.on_hand,
+                                                    p.min_stock,
+                                                    1,
+                                                );
+                                                const pct = Math.min(
+                                                    100,
+                                                    Math.round(
+                                                        (p.available /
+                                                            maxScale) *
+                                                            100,
+                                                    ),
+                                                );
+                                                const minPct =
+                                                    p.min_stock > 0
+                                                        ? Math.min(
+                                                              100,
+                                                              Math.round(
+                                                                  (p.min_stock /
+                                                                      maxScale) *
+                                                                      100,
+                                                              ),
+                                                          )
+                                                        : 0;
+                                                const isOut = p.available <= 0;
+                                                const isWaiting =
+                                                    (p.waiting_stock_qty ?? 0) >
+                                                    0;
 
-                {tab === 'movements' && (
-                    <section className="rounded-lg border border-border bg-card">
-                        <div className="overflow-x-auto">
-                            <table className="w-full min-w-[740px] text-left text-sm">
-                                <thead className="border-b border-border bg-muted/40 text-xs font-medium text-muted-foreground">
-                                    <tr>
-                                        <th className="px-4 py-3">Waktu</th>
-                                        <th className="px-4 py-3">SKU</th>
-                                        <th className="px-4 py-3">Tipe</th>
-                                        <th className="px-4 py-3 text-right">
-                                            Qty
-                                        </th>
-                                        <th className="px-4 py-3 text-right">
-                                            Saldo Akhir
-                                        </th>
-                                        <th className="px-4 py-3">Catatan</th>
-                                        <th className="px-4 py-3">Oleh</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-border">
-                                    {movements.data.map((m) => (
-                                        <tr key={m.id}>
-                                            <td className="px-4 py-3 text-xs text-muted-foreground">
-                                                {formatDateTime(m.created_at)}
-                                            </td>
-                                            <td className="px-4 py-3">
-                                                <span className="block font-mono text-xs font-semibold">
-                                                    {m.product_sku}
-                                                </span>
-                                                <span className="text-xs text-muted-foreground">
-                                                    {m.product_name}
-                                                </span>
-                                            </td>
-                                            <td className="px-4 py-3">
-                                                <PillBadge
-                                                    tone={
-                                                        m.type === 'IN'
-                                                            ? 'emerald'
-                                                            : m.type === 'OUT'
-                                                              ? 'rose'
-                                                              : 'indigo'
-                                                    }
-                                                >
-                                                    {m.type}
-                                                </PillBadge>
-                                            </td>
-                                            <td className="tabular-data px-4 py-3 text-right font-medium">
-                                                {m.qty > 0
-                                                    ? `+${m.qty}`
-                                                    : m.qty}
-                                            </td>
-                                            <td className="tabular-data px-4 py-3 text-right">
-                                                {m.balance_after}
-                                            </td>
-                                            <td className="px-4 py-3 text-xs text-muted-foreground">
-                                                {m.note ?? '-'}
-                                            </td>
-                                            <td className="px-4 py-3 text-xs">
-                                                {m.actor_name}
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                        {movements.last_page > 1 && (
-                            <div className="flex items-center justify-between border-t border-border px-4 py-3 text-xs text-muted-foreground">
-                                <span>
-                                    Halaman {movements.current_page} dari{' '}
-                                    {movements.last_page}
-                                </span>
-                                <div className="flex gap-2">
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        disabled={!movements.prev_page_url}
-                                        onClick={() =>
-                                            movements.prev_page_url &&
-                                            router.get(movements.prev_page_url)
-                                        }
-                                    >
-                                        Sebelumnya
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        disabled={!movements.next_page_url}
-                                        onClick={() =>
-                                            movements.next_page_url &&
-                                            router.get(movements.next_page_url)
-                                        }
-                                    >
-                                        Berikutnya
-                                    </Button>
+                                                return (
+                                                    <tr
+                                                        key={p.id}
+                                                        className={cn(
+                                                            isWaiting
+                                                                ? 'bg-[#FFFBEB]/90 hover:bg-[#FEF3C7]/80 dark:bg-amber-950/25 dark:hover:bg-amber-950/40'
+                                                                : 'hover:bg-muted/20',
+                                                        )}
+                                                    >
+                                                        <td
+                                                            className={cn(
+                                                                'px-5 py-3.5 font-mono text-xs whitespace-nowrap text-muted-foreground',
+                                                                isWaiting &&
+                                                                    'border-l-4 border-l-[#D97706] pl-4',
+                                                            )}
+                                                        >
+                                                            {p.sku}
+                                                        </td>
+                                                        <td className="px-3 py-3.5">
+                                                            <span className="block text-sm font-semibold text-foreground">
+                                                                {p.name}
+                                                            </span>
+                                                            <span className="text-xs text-muted-foreground">
+                                                                {p.unit}
+                                                            </span>
+                                                        </td>
+                                                        <td className="tabular-data px-2.5 py-3.5 text-center text-xs font-medium whitespace-nowrap text-foreground">
+                                                            {p.on_hand}
+                                                        </td>
+                                                        <td className="tabular-data px-2.5 py-3.5 text-center text-xs whitespace-nowrap text-muted-foreground">
+                                                            {p.reserved}
+                                                        </td>
+                                                        <td className="w-[236px] px-3 py-3.5">
+                                                            <div className="flex w-52 flex-col gap-1.5">
+                                                                <div className="flex items-center justify-between gap-2 text-xs">
+                                                                    <span className="tabular-data font-semibold text-foreground">
+                                                                        {
+                                                                            p.available
+                                                                        }{' '}
+                                                                        <span className="font-normal text-muted-foreground">
+                                                                            /{' '}
+                                                                            {
+                                                                                p.on_hand
+                                                                            }
+                                                                        </span>
+                                                                    </span>
+                                                                    <span className="tabular-data text-muted-foreground">
+                                                                        min.{' '}
+                                                                        {
+                                                                            p.min_stock
+                                                                        }
+                                                                    </span>
+                                                                </div>
+                                                                <div
+                                                                    className="relative flex items-center"
+                                                                    title={`Tersedia ${p.available} dari ${p.on_hand} ${p.unit} · Batas min. ${p.min_stock} ${p.unit}`}
+                                                                >
+                                                                    <div
+                                                                        className={cn(
+                                                                            'h-2 w-full overflow-hidden rounded-full',
+                                                                            isOut
+                                                                                ? 'border border-[#FCA5A5] bg-[#FFF1F2] dark:border-rose-700 dark:bg-rose-950/30'
+                                                                                : 'bg-muted',
+                                                                        )}
+                                                                    >
+                                                                        {pct >
+                                                                            0 && (
+                                                                            <div
+                                                                                className={cn(
+                                                                                    'h-full rounded-full transition-all',
+                                                                                    isOut
+                                                                                        ? 'bg-[#E11D48]'
+                                                                                        : p.is_low_stock
+                                                                                          ? 'bg-[#D97706]'
+                                                                                          : 'bg-[#059669]',
+                                                                                )}
+                                                                                style={{
+                                                                                    width: `${pct}%`,
+                                                                                }}
+                                                                            />
+                                                                        )}
+                                                                    </div>
+                                                                    {p.min_stock >
+                                                                        0 && (
+                                                                        <span
+                                                                            aria-hidden="true"
+                                                                            className="pointer-events-none absolute top-1/2 h-3.5 w-0 -translate-x-1/2 -translate-y-1/2 border-l-[1.5px] border-dashed border-[#0F172A]/60 dark:border-white/45"
+                                                                            style={{
+                                                                                left: `${minPct}%`,
+                                                                            }}
+                                                                        />
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        </td>
+                                                        <td
+                                                            className={cn(
+                                                                'tabular-data px-2.5 py-3.5 text-center text-xs whitespace-nowrap',
+                                                                isWaiting
+                                                                    ? 'font-bold text-[#B45309] dark:text-amber-300'
+                                                                    : 'text-muted-foreground',
+                                                            )}
+                                                        >
+                                                            {p.waiting_stock_qty ??
+                                                                0}
+                                                        </td>
+                                                        <td className="px-3 py-3.5 text-center">
+                                                            <div className="flex justify-center">
+                                                                {isOut ? (
+                                                                    <PillBadge tone="rose">
+                                                                        Habis
+                                                                    </PillBadge>
+                                                                ) : p.is_low_stock ? (
+                                                                    <PillBadge tone="amber">
+                                                                        Menipis
+                                                                    </PillBadge>
+                                                                ) : (
+                                                                    <PillBadge tone="emerald">
+                                                                        Aman
+                                                                    </PillBadge>
+                                                                )}
+                                                            </div>
+                                                        </td>
+                                                        {canAdjustStock && (
+                                                            <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    className="h-7 rounded-[6px] text-xs"
+                                                                    onClick={() =>
+                                                                        setAdjustProduct(
+                                                                            p,
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    Koreksi Stok
+                                                                </Button>
+                                                            </td>
+                                                        )}
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
                                 </div>
-                            </div>
-                        )}
-                    </section>
+                            )}
+                        </Card>
+                    </div>
                 )}
 
-                {tab === 'backorders' && (
-                    <section className="rounded-lg border border-border bg-card">
-                        <div className="border-b border-border bg-[#EEF2FF]/60 px-4 py-3 text-xs text-[#1E1B4B] dark:bg-indigo-950/40 dark:text-indigo-200">
-                            Pesanan dalam antrean ini diproses otomatis sesuai
-                            urutan FIFO paling awal begitu stok barang masuk
-                            mencukupi seluruh kuantitas baris pesanan.
-                        </div>
-                        {backorders.length === 0 ? (
-                            <p className="px-4 py-10 text-center text-sm text-muted-foreground">
-                                Tidak ada pesanan backorder yang menunggu stok.
-                            </p>
-                        ) : (
+                {activeTab === 'movements' && (
+                    <div className="space-y-4">
+                        <Card className="gap-0 rounded-[12px] border-border bg-card p-3.5 shadow-none">
+                            <div className="flex flex-wrap items-center gap-3">
+                                <form
+                                    onSubmit={(e) => e.preventDefault()}
+                                    className="relative min-w-[240px] flex-1"
+                                >
+                                    <Search
+                                        className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                                        aria-hidden="true"
+                                    />
+                                    <Input
+                                        type="search"
+                                        value={movementSearch}
+                                        onChange={(e) => {
+                                            setMovementSearch(e.target.value);
+                                            setMovementPage(1);
+                                        }}
+                                        placeholder="Cari kode produk atau referensi..."
+                                        aria-label="Cari riwayat mutasi"
+                                        className="h-9 rounded-[8px] pl-9 text-xs"
+                                    />
+                                </form>
+
+                                <Select
+                                    value={movementType || '__all__'}
+                                    onValueChange={(value) => {
+                                        setMovementType(
+                                            value === '__all__' ? '' : value,
+                                        );
+                                        setMovementPage(1);
+                                    }}
+                                >
+                                    <SelectTrigger
+                                        aria-label="Filter tipe mutasi"
+                                        className="h-9 w-[190px] rounded-[8px] text-xs"
+                                    >
+                                        <SelectValue placeholder="Semua Tipe Mutasi" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="__all__">
+                                            Semua Tipe Mutasi
+                                        </SelectItem>
+                                        <SelectItem value="IN">
+                                            Barang Masuk
+                                        </SelectItem>
+                                        <SelectItem value="OUT">
+                                            Dikirim
+                                        </SelectItem>
+                                        <SelectItem value="ADJUST">
+                                            Penyesuaian
+                                        </SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        </Card>
+
+                        <Card className="gap-0 overflow-hidden rounded-[12px] border-border bg-card py-0 shadow-none">
                             <div className="overflow-x-auto">
-                                <table className="w-full min-w-[720px] text-left text-sm">
-                                    <thead className="border-b border-border bg-muted/40 text-xs font-medium text-muted-foreground">
+                                <table className="w-full min-w-[780px] text-left text-sm">
+                                    <thead className="border-b border-border bg-muted/30 text-xs font-medium tracking-wide text-muted-foreground uppercase">
                                         <tr>
-                                            <th className="px-4 py-3">
-                                                Urutan
+                                            <th className="px-5 py-3">
+                                                Waktu (WIB)
                                             </th>
-                                            <th className="px-4 py-3">
-                                                Kode Backorder
+                                            <th className="px-3 py-3">
+                                                Kode & Produk
                                             </th>
-                                            <th className="px-4 py-3">Mitra</th>
-                                            <th className="px-4 py-3">
-                                                Item Menunggu
+                                            <th className="px-3 py-3">
+                                                Tipe Mutasi
                                             </th>
-                                            <th className="px-4 py-3 text-right">
-                                                Nilai Terkunci
+                                            <th className="px-3 py-3 text-right">
+                                                Perubahan
                                             </th>
-                                            <th className="px-4 py-3 text-right">
-                                                Aksi
+                                            <th className="px-3 py-3 text-right">
+                                                Stok Akhir
                                             </th>
+                                            <th className="px-3 py-3">
+                                                Referensi
+                                            </th>
+                                            <th className="px-5 py-3">Oleh</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-border">
-                                        {backorders.map((bo, idx) => (
-                                            <tr key={bo.id}>
-                                                <td className="px-4 py-3 font-mono text-xs font-semibold">
-                                                    #{idx + 1}
-                                                </td>
-                                                <td className="px-4 py-3">
-                                                    <span className="block font-mono text-xs font-semibold">
-                                                        {bo.order_code}
-                                                    </span>
-                                                    {bo.parent_order_code && (
-                                                        <span className="font-mono text-[11px] text-muted-foreground">
-                                                            Induk:{' '}
-                                                            {
-                                                                bo.parent_order_code
-                                                            }
-                                                        </span>
-                                                    )}
-                                                </td>
-                                                <td className="px-4 py-3 font-medium">
-                                                    {bo.buyer_name}
-                                                </td>
-                                                <td className="px-4 py-3 text-xs">
-                                                    <ul className="space-y-1">
-                                                        {bo.items.map(
-                                                            (item) => (
-                                                                <li
-                                                                    key={
-                                                                        item.id
-                                                                    }
-                                                                >
-                                                                    <span className="font-mono">
-                                                                        {
-                                                                            item.sku
-                                                                        }
-                                                                    </span>
-                                                                    : butuh{' '}
-                                                                    {
-                                                                        item.requested_qty
-                                                                    }{' '}
-                                                                    (tersedia{' '}
-                                                                    {
-                                                                        item.available
-                                                                    }
-                                                                    )
-                                                                </li>
-                                                            ),
-                                                        )}
-                                                    </ul>
-                                                </td>
-                                                <td className="tabular-data px-4 py-3 text-right font-medium">
-                                                    {formatRupiah(
-                                                        bo.total_amount,
-                                                    )}
-                                                </td>
-                                                <td className="px-4 py-3 text-right">
-                                                    <Button
-                                                        asChild
-                                                        variant="outline"
-                                                        size="sm"
-                                                    >
-                                                        <Link
-                                                            href={`/orders/${bo.id}`}
-                                                        >
-                                                            Lihat Pesanan
-                                                        </Link>
-                                                    </Button>
+                                        {filteredMovements.length === 0 ? (
+                                            <tr>
+                                                <td
+                                                    colSpan={7}
+                                                    className="px-5 py-12 text-center text-sm text-muted-foreground"
+                                                >
+                                                    Belum ada riwayat mutasi
+                                                    yang sesuai filter.
                                                 </td>
                                             </tr>
-                                        ))}
+                                        ) : (
+                                            paginatedMovements.data.map((m) => {
+                                                const meta =
+                                                    MOVEMENT_META[m.type] ?? {
+                                                        label: m.type,
+                                                        tone: 'slate' as const,
+                                                    };
+                                                const isPos = m.qty > 0;
+
+                                                return (
+                                                    <tr
+                                                        key={m.id}
+                                                        className="hover:bg-muted/20"
+                                                    >
+                                                        <td className="px-5 py-3.5 text-xs text-muted-foreground whitespace-nowrap">
+                                                            {formatDateTime(
+                                                                m.created_at,
+                                                            )}
+                                                        </td>
+                                                        <td className="px-3 py-3.5">
+                                                            <span className="block font-mono text-xs text-muted-foreground">
+                                                                {m.product_sku}
+                                                            </span>
+                                                            <span className="text-xs font-semibold text-foreground">
+                                                                {m.product_name}{' '}
+                                                                ({m.unit})
+                                                            </span>
+                                                        </td>
+                                                        <td className="px-3 py-3.5">
+                                                            <PillBadge
+                                                                tone={meta.tone}
+                                                            >
+                                                                {meta.label}
+                                                            </PillBadge>
+                                                        </td>
+                                                        <td
+                                                            className={cn(
+                                                                'tabular-data px-3 py-3.5 text-right text-xs font-semibold',
+                                                                isPos
+                                                                    ? 'text-[#059669]'
+                                                                    : 'text-[#B45309] dark:text-amber-300',
+                                                            )}
+                                                        >
+                                                            {isPos
+                                                                ? `+${m.qty}`
+                                                                : m.qty}
+                                                        </td>
+                                                        <td className="tabular-data px-3 py-3.5 text-right text-xs font-medium text-foreground">
+                                                            {m.balance_after}
+                                                        </td>
+                                                        <td className="px-3 py-3.5 text-xs text-muted-foreground">
+                                                            {m.ref_type
+                                                                ? `${formatEntityType(m.ref_type)}${m.ref_id ? ` #${m.ref_id}` : ''}`
+                                                                : m.note || '-'}
+                                                        </td>
+                                                        <td className="px-5 py-3.5 text-xs text-foreground">
+                                                            {m.actor_name}
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })
+                                        )}
                                     </tbody>
                                 </table>
                             </div>
-                        )}
-                    </section>
+                            <PaginationBar
+                                paginator={paginatedMovements}
+                                label="mutasi"
+                                onPageChange={setMovementPage}
+                            />
+                        </Card>
+                    </div>
                 )}
             </div>
 
@@ -556,6 +719,7 @@ export default function InventoryIndex({
                 open={receiptOpen}
                 onOpenChange={setReceiptOpen}
                 products={allProducts}
+                waitingBackordersCount={backorders.length}
             />
 
             <Dialog
@@ -595,9 +759,9 @@ export default function InventoryIndex({
                         </div>
                         <div className="space-y-1.5">
                             <Label htmlFor="adjust-reason">
-                                Alasan Opname (Wajib)
+                                Alasan Koreksi Stok (Wajib)
                             </Label>
-                            <textarea
+                            <Textarea
                                 id="adjust-reason"
                                 required
                                 rows={3}
@@ -605,8 +769,7 @@ export default function InventoryIndex({
                                 onChange={(e) =>
                                     adjustForm.setData('reason', e.target.value)
                                 }
-                                placeholder="Contoh: hasil stock opname fisik rak A2"
-                                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                                placeholder="Contoh: hasil hitung fisik rak A2"
                             />
                             <InputError message={adjustForm.errors.reason} />
                         </div>
@@ -621,6 +784,7 @@ export default function InventoryIndex({
                             <Button
                                 type="submit"
                                 disabled={adjustForm.processing}
+                                className="bg-[#312E81] text-white hover:bg-[#1E1B4B]"
                             >
                                 {adjustForm.processing && <Spinner />}
                                 Simpan Penyesuaian

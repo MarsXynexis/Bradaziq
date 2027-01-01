@@ -9,11 +9,11 @@
 
 @theme {
     --font-sans:
-        'Instrument Sans', ui-sans-serif, system-ui, sans-serif,
+        'Geist', ui-sans-serif, system-ui, sans-serif,
         'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
         'Noto Color Emoji';
     --font-mono:
-        'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+        'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
         monospace;
 
     --radius-lg: var(--radius);
@@ -175,6 +175,88 @@
 .tabular-data {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
+}
+
+/* Sidebar morphing indigo backdrop: full rounded rect -> exact centered Figma S-curve wave */
+.sidebar-morph-path {
+    d: path('M 0 0 L 220 0 C 231.046 0 240 8.954 240 20 L 240 360 L 240 700 C 240 711.046 231.046 720 220 720 L 0 720 Z');
+    transition: d 500ms cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: d;
+}
+
+.sidebar-morph-path[data-collapsed='true'] {
+    d: path('M 0 70 L 0 70 C 0 129.611 52.5 119.944 52.5 189.222 L 52.5 360 L 52.5 530.778 C 52.5 600.056 0 590.389 0 650 L 0 650 Z');
+}
+
+/* Figma Toastify-style auto-close progress bar for Sonner toasts */
+@keyframes toast-progress {
+    from {
+        transform: scaleX(1);
+    }
+    to {
+        transform: scaleX(0);
+    }
+}
+
+.pasokin-toast::before,
+.pasokin-toast::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    pointer-events: none;
+}
+
+.pasokin-toast::before {
+    background-color: #f1f5f9;
+}
+
+.pasokin-toast::after {
+    background-color: #312e81;
+    transform-origin: left center;
+    animation: toast-progress 4s linear forwards;
+}
+
+.pasokin-toast:hover::after {
+    animation-play-state: paused;
+}
+
+.pasokin-toast[data-type='success']::before {
+    background-color: #ecfdf5;
+}
+
+.pasokin-toast[data-type='success']::after {
+    background-color: #059669;
+}
+
+.pasokin-toast[data-type='warning']::before {
+    background-color: #fffbeb;
+}
+
+.pasokin-toast[data-type='warning']::after {
+    background-color: #d97706;
+}
+
+.pasokin-toast[data-type='error']::before {
+    background-color: #fff1f2;
+}
+
+.pasokin-toast[data-type='error']::after {
+    background-color: #e11d48;
+}
+
+.pasokin-toast[data-type='info']::before {
+    background-color: #eef2ff;
+}
+
+.pasokin-toast[data-type='info']::after {
+    background-color: #312e81;
+}
+
+.dark .pasokin-toast::before {
+    background-color: rgb(255 255 255 / 0.08);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,8 +1,8 @@
-# NusaSupply: Agentic B2B Supplier & Order Fulfillment ERP
+# PasokIN: Agentic B2B Supplier & Order Fulfillment ERP
 
 Sistem ERP pemenuhan pesanan B2B berbasis _agentic AI_ untuk distributor FMCG, dikembangkan untuk **Tech League 2026: Software Development** (GDGoC IPB University) dengan tema _Agentic Era: Human-AI Collaboration in the Digital Economy_.
 
-NusaSupply menerima pesanan mentah dari WhatsApp (teks, tombol interaktif, dan simulator bawaan), unggahan PO (PDF/JPG/PNG), atau tempelan teks bebas, lalu menugaskan agen AI (**Google Gemini** melalui **Prism PHP**) untuk mengekstrak item, mencocokkan SKU, memeriksa stok gudang, menghitung harga bertingkat volume, dan menyusun draf Sales Order dengan _soft reservation_. Seluruh aksi berisiko tinggi (_EXECUTE_: persetujuan pesanan, _hard reservation_, penerbitan invoice PDF, tautan pembayaran, pemotongan stok fisik, dan pengiriman) dijalankan secara deterministik oleh kode PHP setelah melewati persetujuan **Manajer** (_Human-in-the-Loop_).
+PasokIN menerima pesanan mentah dari WhatsApp (teks, tombol interaktif, dan simulator bawaan), unggahan PO (PDF/JPG/PNG), atau tempelan teks bebas, lalu menugaskan agen AI (**Google Gemini** melalui **Prism PHP**) untuk mengekstrak item, mencocokkan SKU, memeriksa stok gudang, menghitung harga bertingkat volume, dan menyusun draf Sales Order dengan _soft reservation_. Seluruh aksi berisiko tinggi (_EXECUTE_: persetujuan pesanan, _hard reservation_, penerbitan invoice PDF, tautan pembayaran, pemotongan stok fisik, dan pengiriman) dijalankan secara deterministik oleh kode PHP setelah melewati persetujuan **Manajer** (_Human-in-the-Loop_).
 
 ```text
 Pembeli (WA / Simulator / PO PDF / Teks)
@@ -168,7 +168,7 @@ Perintah tersebut menjalankan `npm run check`, `npm run types:check`, `pint --pa
 
 Arsitektur produksi dikemas untuk VPS Linux Ubuntu 24.04 (minimal 1 vCPU, 2 GB RAM, 25 GB NVMe + Neon PostgreSQL 18). Image Docker dibuild otomatis lewat GitHub Actions (`.github/workflows/docker.yml`) ke `ghcr.io/marsxynexis/bradaziq:latest` sehingga VPS tidak perlu menjalankan build Node/Composer.
 
-1. Arahkan domain atau subdomain gratis (mis. `nusasupply.duckdns.org` di DuckDNS) ke IPv4 publik VPS.
+1. Arahkan domain atau subdomain gratis (mis. `pasokin.duckdns.org` di DuckDNS) ke IPv4 publik VPS.
 2. Di terminal SSH VPS (Ubuntu 24.04), jalankan skrip bootstrap idempoten (otomatis membuat swap 2 GB, memasang Docker, membuka port UFW 22/80/443, dan meng-clone repositori ke `/opt/nusasupply`):
 
 ```bash
@@ -219,5 +219,5 @@ Seluruh data mitra dan transaksi pada `DemoDataSeeder` bersifat sintetis (nomor 
 ## License, Boilerplate Declaration & Acknowledgments
 
 - **Lisensi**: Proyek ini dirilis di bawah lisensi **MIT**.
-- **Deklarasi Boilerplate**: Fondasi proyek dimulai dari template resmi `laravel/react-starter-kit` (autentikasi Fortify dasar, struktur Vite + Inertia v3 + Tailwind v4, komponen dasar shadcn/ui di `resources/js/components/ui/`, dan halaman profil/pengaturan akun). Seluruh logika bisnis ERP B2B, skema 17 tabel domain & 21 enum, 10 service deterministik, orkestrasi agen AI (`FulfillmentAgentOrchestrator`, `FulfillmentToolRegistry`, `OrderEntityExtractor`), `InboundMessageRouter`, `OrderExpiryService`, webhook Meta WhatsApp & Midtrans, template PDF invoice/DO, `DemoDataSeeder`, shell UI NusaSupply beserta 12 halaman ERP dan panel log real-time, serta suite pengujian Pest (`DomainFoundationTest`, `DomainServicesTest`, `FulfillmentAgentTest`, `ErpHttpFlowTest`) dibangun khusus untuk kompetisi ini.
+- **Deklarasi Boilerplate**: Fondasi proyek dimulai dari template resmi `laravel/react-starter-kit` (autentikasi Fortify dasar, struktur Vite + Inertia v3 + Tailwind v4, komponen dasar shadcn/ui di `resources/js/components/ui/`, dan halaman profil/pengaturan akun). Seluruh logika bisnis ERP B2B, skema 17 tabel domain & 21 enum, 10 service deterministik, orkestrasi agen AI (`FulfillmentAgentOrchestrator`, `FulfillmentToolRegistry`, `OrderEntityExtractor`), `InboundMessageRouter`, `OrderExpiryService`, webhook Meta WhatsApp & Midtrans, template PDF invoice/DO, `DemoDataSeeder`, shell UI PasokIN beserta 12 halaman ERP dan panel log real-time, serta suite pengujian Pest (`DomainFoundationTest`, `DomainServicesTest`, `FulfillmentAgentTest`, `ErpHttpFlowTest`) dibangun khusus untuk kompetisi ini.
 - **Apresiasi**: Tech League 2026 oleh GDG on Campus IPB University, ekosistem Laravel, Prism PHP, Google Gemini, Neon, Meta WhatsApp Cloud API, dan Midtrans.

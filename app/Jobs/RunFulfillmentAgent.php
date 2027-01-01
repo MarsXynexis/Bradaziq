@@ -82,7 +82,7 @@ class RunFulfillmentAgent implements ShouldQueue
         }
 
         $outputSummary = $preserveBuyerWait
-            ? 'Balasan pembeli gagal diproses agen setelah percobaan ulang. Status tetap AWAITING_BUYER; gunakan keputusan pembeli manual.'
+            ? 'Balasan pembeli gagal diproses agen setelah percobaan ulang. Status tetap Menunggu Pembeli; gunakan keputusan pembeli manual.'
             : 'Agen gagal setelah percobaan ulang. Silakan tekan Jalankan Ulang Agen.';
 
         app(AgentStepRecorder::class)->record(

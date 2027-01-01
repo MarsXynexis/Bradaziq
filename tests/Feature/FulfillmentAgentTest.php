@@ -482,6 +482,9 @@ test('inbound message router enforces idempotency, deterministic buttons, backor
         ->and($parent->buyer_decision)->toBe(BuyerDecision::BACKORDER_REST)
         ->and($parent->buyer_decision_source)->toBe(BuyerDecisionSource::BUTTON)
         ->and($child->status)->toBe(OrderStatus::WAITING_STOCK)
+        ->and($child->order_code)->toBe("{$parent->order_code}-1")
+        ->and(app(\App\Services\OrderDecisionService::class)->generateBackorderOrderCode($parent))->toBe("{$parent->order_code}-2")
+        ->and(app(\App\Services\OrderDecisionService::class)->generateBackorderOrderCode($child))->toBe("{$parent->order_code}-2")
         ->and($child->items->first()->requested_qty)->toBe(15)
         ->and($child->items->first()->unit_price)->toBe(198000)
         ->and($child->items->first()->price_locked)->toBeTrue();
@@ -603,10 +606,25 @@ test('revise_order_items bumps revision, recalculates price and soft reserves, a
 
     expect($result['ok'])->toBeTrue()
         ->and($result['data']['new_revision'])->toBe(2)
+        ->and($result['data']['order_code'])->toBe('SO-RVS-0001-r1')
+        ->and($order->order_code)->toBe('SO-RVS-0001-r1')
         ->and($order->revision)->toBe(2)
         ->and($order->status)->toBe(OrderStatus::AWAITING_BUYER)
+        ->and($latestMsg->body)->toContain('SO-RVS-0001-r1')
         ->and($latestMsg->body)->toContain('Rev. 2')
         ->and($indomie->reservedQty())->toBe(30);
+
+    $secondResult = json_decode((string) $tools['revise_order_items']->handle(
+        sales_order_id: $order->id,
+        changes: [['product_id' => $indomie->id, 'new_qty' => 25]],
+    ), true);
+
+    $order->refresh();
+
+    expect($secondResult['ok'])->toBeTrue()
+        ->and($secondResult['data']['order_code'])->toBe('SO-RVS-0001-r2')
+        ->and($order->order_code)->toBe('SO-RVS-0001-r2')
+        ->and($order->revision)->toBe(3);
 });
 
 test('safety limits and failed queued job transition order to AGENT_FAILED (FR-AGT-13, FR-AGT-14, AC-08)', function () {

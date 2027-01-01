@@ -2,7 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\OrderStatus;
+use App\Models\SalesOrder;
 use App\Models\User;
+use App\Models\WaMessage;
 use App\Services\DemoResetService;
 use DomainException;
 use Illuminate\Http\Client\Response as HttpClientResponse;
@@ -11,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
 use Throwable;
@@ -21,6 +25,14 @@ class DemoSettingsController extends Controller
     {
         Gate::authorize('reset-demo');
 
+        $queueJobsCount = 0;
+        if (Schema::hasTable('jobs')) {
+            $queueJobsCount += DB::table('jobs')->count();
+        }
+        if (Schema::hasTable('failed_jobs')) {
+            $queueJobsCount += DB::table('failed_jobs')->count();
+        }
+
         return Inertia::render('demo/settings', [
             'integrations' => $this->inspectIntegrations(),
             'rules' => [
@@ -28,6 +40,14 @@ class DemoSettingsController extends Controller
                 'confirm_expiry_hours' => (int) config('erp.order_confirm_expiry_hours', 24),
                 'payment_expiry_hours' => (int) config('erp.order_payment_expiry_hours', 24),
                 'gemini_model' => (string) config('services.gemini.model', 'gemini-3.5-flash-lite'),
+            ],
+            'orderCounts' => [
+                'orders' => SalesOrder::query()->count(),
+                'pending_approvals' => SalesOrder::query()
+                    ->where('status', OrderStatus::PENDING_APPROVAL)
+                    ->count(),
+                'wa_messages' => WaMessage::query()->count(),
+                'queue_jobs' => $queueJobsCount,
             ],
         ]);
     }
@@ -61,6 +81,25 @@ class DemoSettingsController extends Controller
         return redirect()
             ->route('dashboard')
             ->with('success', 'Data demo berhasil direset ke kondisi awal.');
+    }
+
+    public function clearOrders(Request $request, DemoResetService $resetService): RedirectResponse
+    {
+        Gate::authorize('reset-demo');
+
+        /** @var User $manager */
+        $manager = $request->user();
+
+        try {
+            $result = $resetService->clearOrdersAndQueue($manager);
+        } catch (DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with(
+            'success',
+            "Pesanan dan antrean dibersihkan ({$result['orders_deleted']} pesanan, {$result['queue_jobs_deleted']} tugas antrean). Data master tetap aman.",
+        );
     }
 
     /**
@@ -99,7 +138,7 @@ class DemoSettingsController extends Controller
                 'status_label' => $metaToken !== '' && $metaPhoneId !== '' ? 'Terkonfigurasi' : 'Mode Simulator',
                 'detail' => $metaToken !== '' && $metaPhoneId !== ''
                     ? 'Kunci Cloud API terisi (belum diping aktif)'
-                    : 'Pesan keluar dicatat sebagai FALLBACK / Simulator',
+                    : 'Pesan keluar dicatat ke Simulator',
             ];
 
         return [
@@ -108,7 +147,7 @@ class DemoSettingsController extends Controller
                 'label' => 'Gemini API',
                 'ready' => $geminiKey !== '',
                 'status_label' => $geminiKey !== '' ? 'Terkonfigurasi' : 'Belum Diatur',
-                'detail' => $geminiKey !== '' ? "Model aktif: {$geminiModel} (belum diping aktif)" : 'GEMINI_API_KEY kosong',
+                'detail' => $geminiKey !== '' ? "Model aktif: {$geminiModel} (belum diping aktif)" : 'Kunci API Gemini belum diisi',
             ],
             [
                 'key' => 'database',
@@ -121,7 +160,7 @@ class DemoSettingsController extends Controller
                 'key' => 'reverb',
                 'label' => 'Laravel Reverb (WebSocket)',
                 'ready' => $broadcastDriver === 'reverb',
-                'status_label' => $broadcastDriver === 'reverb' ? 'Aktif' : 'Mode Log/Null',
+                'status_label' => $broadcastDriver === 'reverb' ? 'Aktif' : 'Mode Nonaktif / Catatan',
                 'detail' => "Driver siaran: {$broadcastDriver}",
             ],
             [
@@ -148,7 +187,7 @@ class DemoSettingsController extends Controller
                 'label' => 'WhatsApp Gateway (Baileys)',
                 'ready' => false,
                 'status_label' => 'Mode Simulator',
-                'detail' => 'BAILEYS_GATEWAY_URL atau BAILEYS_GATEWAY_SECRET kosong',
+                'detail' => 'Alamat atau kunci rahasia gateway WhatsApp belum diisi',
             ];
         }
 
@@ -170,7 +209,7 @@ class DemoSettingsController extends Controller
                     'status_label' => $connected ? 'Terhubung' : 'Menunggu Scan QR',
                     'detail' => $connected
                         ? "WA tertaut: {$user}"
-                        : "Gateway aktif ({$baileysUrl}), silakan scan QR via docker compose logs -f wa-gateway",
+                        : "Gateway aktif ({$baileysUrl}), silakan pindai kode QR pada log layanan WhatsApp",
                 ];
             }
         } catch (Throwable) {

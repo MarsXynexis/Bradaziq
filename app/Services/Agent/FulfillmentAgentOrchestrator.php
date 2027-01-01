@@ -11,7 +11,9 @@ use App\Enums\ToolTier;
 use App\Exceptions\AgentLimitExceededException;
 use App\Models\AgentRun;
 use App\Models\SalesOrder;
+use App\Models\WaMessage;
 use App\Services\AgentStepRecorder;
+use App\Services\WhatsAppService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Prism\Prism\Enums\Provider;
@@ -23,6 +25,7 @@ class FulfillmentAgentOrchestrator
     public function __construct(
         private FulfillmentToolRegistry $registry,
         private AgentStepRecorder $steps,
+        private WhatsAppService $whatsapp,
     ) {}
 
     public function run(
@@ -99,6 +102,29 @@ class FulfillmentAgentOrchestrator
                 $run->output_tokens = $response->usage->completionTokens + $context->extraOutputTokens;
                 $run->summary = $summary !== '' ? $summary : null;
                 $run->finished_at = Carbon::now();
+
+                if ($trigger === AgentTrigger::NEW_ORDER && $context->noOrderItemsFound && $order->status === OrderStatus::PROCESSING) {
+                    $run->status = AgentRunStatus::COMPLETED;
+                    $run->summary = 'Pesan tidak berisi item pesanan — pesanan sementara dibersihkan.';
+                    $run->finished_at = Carbon::now();
+                    $run->save();
+
+                    WaMessage::query()
+                        ->where('sales_order_id', $order->id)
+                        ->update(['sales_order_id' => null]);
+
+                    if ($order->buyer !== null) {
+                        $this->whatsapp->sendText(
+                            $order->buyer,
+                            InboundIntentClassifier::DEFAULT_CLARIFY_REPLY,
+                            null,
+                        );
+                    }
+
+                    $order->delete();
+
+                    return $run;
+                }
 
                 if ($trigger !== AgentTrigger::BUYER_REPLY && $order->status === OrderStatus::PROCESSING) {
                     $errorMessage = 'Agen selesai tanpa menyimpan draf pesanan. Silakan jalankan ulang agen.';

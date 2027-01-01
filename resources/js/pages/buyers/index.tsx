@@ -1,9 +1,14 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, useForm } from '@inertiajs/react';
 import { Plus, Search } from 'lucide-react';
-import { useState } from 'react';
-import { ChannelBadge } from '@/components/erp/status-badge';
+import { useMemo, useState } from 'react';
+import {
+    buildClientPaginator,
+    PaginationBar,
+} from '@/components/erp/pagination-bar';
+import { ChannelBadge, PillBadge } from '@/components/erp/status-badge';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import {
     Dialog,
     DialogContent,
@@ -13,7 +18,15 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
+import { Textarea } from '@/components/ui/textarea';
 import { formatRupiah } from '@/lib/format';
 import type { BreadcrumbItem, Paginated } from '@/types';
 
@@ -35,14 +48,41 @@ type Props = {
 };
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Inventaris', href: '/inventory' },
+    { title: 'Inventaris & Master Data', href: '/inventory' },
     { title: 'Mitra Pembeli', href: '/buyers' },
 ];
 
 export default function BuyersIndex({ buyers, filters }: Props) {
     const [search, setSearch] = useState(filters.q);
+    const [channelFilter, setChannelFilter] = useState(filters.channel);
+    const [page, setPage] = useState(1);
     const [modalOpen, setModalOpen] = useState(false);
     const [editing, setEditing] = useState<BuyerRow | null>(null);
+
+    const filteredBuyers = useMemo(() => {
+        const q = search.trim().toLowerCase();
+
+        return buyers.data.filter((buyer) => {
+            if (channelFilter && buyer.channel !== channelFilter) {
+                return false;
+            }
+            if (q) {
+                const match =
+                    buyer.store_name.toLowerCase().includes(q) ||
+                    buyer.owner_name.toLowerCase().includes(q) ||
+                    buyer.phone.toLowerCase().includes(q);
+                if (!match) {
+                    return false;
+                }
+            }
+            return true;
+        });
+    }, [buyers.data, search, channelFilter]);
+
+    const paginatedBuyers = useMemo(
+        () => buildClientPaginator(filteredBuyers, page, 20),
+        [filteredBuyers, page],
+    );
 
     const form = useForm({
         store_name: '',
@@ -96,19 +136,19 @@ export default function BuyersIndex({ buyers, filters }: Props) {
             <Head title="Mitra Pembeli" />
 
             <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 p-4 md:p-6">
-                <div className="flex flex-wrap items-end justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h1 className="text-2xl font-bold text-foreground">
+                        <h1 className="text-3xl font-bold tracking-tight text-foreground">
                             Mitra Pembeli
                         </h1>
                         <p className="mt-1 text-sm text-muted-foreground">
-                            Daftar toko pelanggan, kontak WhatsApp, dan saluran
-                            pemesanan utama.
+                            Daftar toko pelanggan, kontak penanggung jawab,
+                            total belanja, dan saluran pemesanan utama.
                         </p>
                     </div>
                     <Button
                         type="button"
-                        className="min-h-[40px]"
+                        className="h-9 rounded-[8px] bg-[#312E81] px-4 text-xs font-medium text-white hover:bg-[#1E1B4B] dark:bg-primary dark:text-primary-foreground"
                         onClick={openCreate}
                     >
                         <Plus className="size-4" aria-hidden="true" />
@@ -116,134 +156,178 @@ export default function BuyersIndex({ buyers, filters }: Props) {
                     </Button>
                 </div>
 
-                <section className="rounded-lg border border-border bg-card">
-                    <div className="flex flex-wrap items-center gap-3 border-b border-border p-4">
+                <Card className="gap-0 rounded-[12px] border-border bg-card p-3.5 shadow-none">
+                    <div className="flex flex-wrap items-center gap-3">
                         <form
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                router.get('/buyers', {
-                                    q: search,
-                                    channel: filters.channel,
-                                });
-                            }}
-                            className="flex min-w-[240px] flex-1 gap-2"
+                            onSubmit={(e) => e.preventDefault()}
+                            className="relative min-w-[240px] flex-1"
                         >
-                            <div className="relative flex-1">
-                                <Search
-                                    className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-                                    aria-hidden="true"
-                                />
-                                <Input
-                                    type="search"
-                                    value={search}
-                                    onChange={(e) => setSearch(e.target.value)}
-                                    placeholder="Cari nama toko, pemilik, atau nomor WA..."
-                                    aria-label="Cari mitra"
-                                    className="h-10 pl-9"
-                                />
-                            </div>
-                            <Button type="submit" variant="secondary">
-                                Cari
-                            </Button>
+                            <Search
+                                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                                aria-hidden="true"
+                            />
+                            <Input
+                                type="search"
+                                value={search}
+                                onChange={(e) => {
+                                    setSearch(e.target.value);
+                                    setPage(1);
+                                }}
+                                placeholder="Cari nama toko, penanggung jawab, atau nomor WA..."
+                                aria-label="Cari mitra"
+                                className="h-9 rounded-[8px] pl-9 text-xs"
+                            />
                         </form>
-                        <select
-                            aria-label="Filter saluran"
-                            value={filters.channel}
-                            onChange={(e) =>
-                                router.get('/buyers', {
-                                    q: filters.q,
-                                    channel: e.target.value,
-                                })
-                            }
-                            className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+                        <Select
+                            value={channelFilter || '__all__'}
+                            onValueChange={(value) => {
+                                setChannelFilter(
+                                    value === '__all__' ? '' : value,
+                                );
+                                setPage(1);
+                            }}
                         >
-                            <option value="">Semua Saluran</option>
-                            <option value="WHATSAPP">WhatsApp</option>
-                            <option value="SIMULATOR">Simulator</option>
-                        </select>
+                            <SelectTrigger
+                                aria-label="Filter saluran"
+                                className="h-9 w-[170px] rounded-[8px] text-xs"
+                            >
+                                <SelectValue placeholder="Semua Saluran" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="__all__">
+                                    Semua Saluran
+                                </SelectItem>
+                                <SelectItem value="WHATSAPP">
+                                    WhatsApp
+                                </SelectItem>
+                                <SelectItem value="SIMULATOR">
+                                    Simulator
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
                     </div>
+                </Card>
 
+                <Card className="gap-0 overflow-hidden rounded-[12px] border-border bg-card py-0 shadow-none">
                     <div className="overflow-x-auto">
-                        <table className="w-full min-w-[720px] text-left text-sm">
-                            <thead className="border-b border-border bg-muted/40 text-xs font-medium text-muted-foreground">
+                        <table className="w-full min-w-[820px] text-left text-sm">
+                            <thead className="border-b border-border bg-muted/30 text-xs font-medium tracking-wide text-muted-foreground uppercase">
                                 <tr>
-                                    <th className="px-4 py-3">
-                                        Nama Toko & Pemilik
+                                    <th className="px-5 py-3">
+                                        Nama Toko & Penanggung Jawab
                                     </th>
-                                    <th className="px-4 py-3">
+                                    <th className="px-3 py-3">
                                         Nomor WhatsApp
                                     </th>
-                                    <th className="px-4 py-3">Saluran</th>
-                                    <th className="px-4 py-3 text-right">
-                                        Pesanan
+                                    <th className="px-3 py-3">Saluran Utama</th>
+                                    <th className="px-3 py-3">
+                                        Metode Bayar / Total
                                     </th>
-                                    <th className="px-4 py-3 text-right">
-                                        Total Lunas
+                                    <th className="px-3 py-3 text-right">
+                                        Total Pesanan
                                     </th>
-                                    <th className="px-4 py-3 text-right">
+                                    <th className="px-3 py-3">Status</th>
+                                    <th className="px-5 py-3 text-right">
                                         Aksi
                                     </th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-border">
-                                {buyers.data.map((buyer) => (
-                                    <tr
-                                        key={buyer.id}
-                                        className="hover:bg-muted/30"
-                                    >
-                                        <td className="px-4 py-3">
-                                            <span className="block font-medium text-foreground">
-                                                {buyer.store_name}
-                                            </span>
-                                            <span className="text-xs text-muted-foreground">
-                                                {buyer.owner_name}
-                                            </span>
-                                        </td>
-                                        <td className="px-4 py-3 font-mono text-xs">
-                                            {buyer.phone}
-                                        </td>
-                                        <td className="px-4 py-3">
-                                            <ChannelBadge
-                                                channel={buyer.channel}
-                                            />
-                                        </td>
-                                        <td className="tabular-data px-4 py-3 text-right">
-                                            {buyer.orders_count}
-                                        </td>
-                                        <td className="tabular-data px-4 py-3 text-right font-medium">
-                                            {formatRupiah(buyer.paid_total)}
-                                        </td>
-                                        <td className="px-4 py-3 text-right">
-                                            <div className="flex justify-end gap-2">
-                                                <Button
-                                                    asChild
-                                                    variant="outline"
-                                                    size="sm"
-                                                >
-                                                    <Link
-                                                        href={`/buyers/${buyer.id}`}
-                                                    >
-                                                        Detail
-                                                    </Link>
-                                                </Button>
-                                                <Button
-                                                    type="button"
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    onClick={() =>
-                                                        openEdit(buyer)
-                                                    }
-                                                >
-                                                    Ubah
-                                                </Button>
-                                            </div>
+                                {filteredBuyers.length === 0 ? (
+                                    <tr>
+                                        <td
+                                            colSpan={7}
+                                            className="px-5 py-12 text-center text-sm text-muted-foreground"
+                                        >
+                                            Tidak ada mitra pembeli yang sesuai
+                                            filter.
                                         </td>
                                     </tr>
-                                ))}
+                                ) : (
+                                    paginatedBuyers.data.map((buyer) => (
+                                        <tr
+                                            key={buyer.id}
+                                            className="hover:bg-muted/20"
+                                        >
+                                            <td className="px-5 py-3.5">
+                                                <span className="block text-sm font-semibold text-foreground">
+                                                    {buyer.store_name}
+                                                </span>
+                                                <span className="text-xs text-muted-foreground">
+                                                    {buyer.owner_name}
+                                                </span>
+                                            </td>
+                                            <td className="px-3 py-3.5 font-mono text-xs text-muted-foreground">
+                                                {buyer.phone}
+                                            </td>
+                                            <td className="px-3 py-3.5">
+                                                <ChannelBadge
+                                                    channel={buyer.channel}
+                                                />
+                                            </td>
+                                            <td className="px-3 py-3.5">
+                                                <span className="tabular-data block text-xs font-semibold text-foreground">
+                                                    {formatRupiah(
+                                                        buyer.paid_total,
+                                                    )}
+                                                </span>
+                                                <span className="text-xs text-muted-foreground">
+                                                    Lunas via Midtrans
+                                                </span>
+                                            </td>
+                                            <td className="tabular-data px-3 py-3.5 text-right text-xs">
+                                                <strong className="font-semibold text-foreground">
+                                                    {buyer.orders_count}
+                                                </strong>{' '}
+                                                <span className="text-muted-foreground">
+                                                    pesanan
+                                                </span>
+                                            </td>
+                                            <td className="px-3 py-3.5">
+                                                <PillBadge tone="indigo">
+                                                    Aktif
+                                                </PillBadge>
+                                            </td>
+                                            <td className="px-5 py-3.5 text-right">
+                                                <div className="flex justify-end gap-1.5">
+                                                    <Button
+                                                        asChild
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="h-8 rounded-[6px] text-xs font-medium"
+                                                    >
+                                                        <Link
+                                                            href={`/buyers/${buyer.id}`}
+                                                        >
+                                                            Detail
+                                                        </Link>
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="h-8 rounded-[6px] text-xs font-medium"
+                                                        onClick={() =>
+                                                            openEdit(buyer)
+                                                        }
+                                                    >
+                                                        Ubah
+                                                    </Button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
                             </tbody>
                         </table>
                     </div>
-                </section>
+
+                    <PaginationBar
+                        paginator={paginatedBuyers}
+                        label="mitra pembeli"
+                        onPageChange={setPage}
+                    />
+                </Card>
             </div>
 
             <Dialog open={modalOpen} onOpenChange={setModalOpen}>
@@ -255,8 +339,8 @@ export default function BuyersIndex({ buyers, filters }: Props) {
                                 : 'Tambah Mitra Baru'}
                         </DialogTitle>
                         <DialogDescription>
-                            Nomor WhatsApp otomatis dinormalisasi ke format
-                            internasional E.164 (+62...).
+                            Nomor WhatsApp otomatis dirapikan ke format
+                            internasional (+62...).
                         </DialogDescription>
                     </DialogHeader>
                     <form onSubmit={handleSubmit} className="space-y-3.5">
@@ -300,28 +384,37 @@ export default function BuyersIndex({ buyers, filters }: Props) {
                         </div>
                         <div className="space-y-1.5">
                             <Label htmlFor="b-channel">Saluran Utama</Label>
-                            <select
-                                id="b-channel"
+                            <Select
                                 value={form.data.channel}
-                                onChange={(e) =>
-                                    form.setData('channel', e.target.value)
+                                onValueChange={(value) =>
+                                    form.setData('channel', value)
                                 }
-                                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
                             >
-                                <option value="WHATSAPP">WhatsApp</option>
-                                <option value="SIMULATOR">Simulator</option>
-                            </select>
+                                <SelectTrigger
+                                    id="b-channel"
+                                    className="w-full"
+                                >
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="WHATSAPP">
+                                        WhatsApp
+                                    </SelectItem>
+                                    <SelectItem value="SIMULATOR">
+                                        Simulator
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
                         </div>
                         <div className="space-y-1.5">
                             <Label htmlFor="b-address">Alamat (Opsional)</Label>
-                            <textarea
+                            <Textarea
                                 id="b-address"
                                 rows={2}
                                 value={form.data.address}
                                 onChange={(e) =>
                                     form.setData('address', e.target.value)
                                 }
-                                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                             />
                         </div>
                         <div className="flex justify-end gap-2 pt-2">
@@ -332,7 +425,11 @@ export default function BuyersIndex({ buyers, filters }: Props) {
                             >
                                 Batal
                             </Button>
-                            <Button type="submit" disabled={form.processing}>
+                            <Button
+                                type="submit"
+                                disabled={form.processing}
+                                className="bg-[#312E81] text-white hover:bg-[#1E1B4B]"
+                            >
                                 {form.processing && <Spinner />}
                                 Simpan
                             </Button>

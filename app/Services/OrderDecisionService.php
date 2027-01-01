@@ -38,13 +38,16 @@ class OrderDecisionService
         $code = Cache::lock('erp:order_code', 5)->block(5, function (): string {
             $datePrefix = 'SO-'.now()->format('Ymd').'-';
             $latestCode = SalesOrder::query()
+                ->whereNull('parent_order_id')
                 ->where('order_code', 'like', "{$datePrefix}%")
                 ->orderByDesc('order_code')
                 ->value('order_code');
 
             $seq = 1;
             if (is_string($latestCode) && str_starts_with($latestCode, $datePrefix)) {
-                $seq = ((int) substr($latestCode, strlen($datePrefix))) + 1;
+                if (preg_match('/^(\d+)/', substr($latestCode, strlen($datePrefix)), $matches) === 1) {
+                    $seq = ((int) $matches[1]) + 1;
+                }
             }
 
             do {
@@ -52,6 +55,58 @@ class OrderDecisionService
                 $exists = SalesOrder::query()->where('order_code', $candidate)->exists();
                 $seq++;
             } while ($exists);
+
+            return $candidate;
+        });
+
+        return $code;
+    }
+
+    public function generateBackorderOrderCode(SalesOrder $parent): string
+    {
+        /** @var string $code */
+        $code = Cache::lock('erp:order_code', 5)->block(5, function () use ($parent): string {
+            $baseCode = $parent->parent_order_id !== null
+                ? (preg_replace('/-\d+$/', '', $parent->order_code) ?? $parent->order_code)
+                : $parent->order_code;
+
+            $prefix = "{$baseCode}-";
+            $existingCodes = SalesOrder::query()
+                ->where('order_code', 'like', "{$prefix}%")
+                ->pluck('order_code');
+
+            $maxSuffix = 0;
+            foreach ($existingCodes as $existing) {
+                if (preg_match('/^'.preg_quote($prefix, '/').'(\d+)$/', $existing, $matches) === 1) {
+                    $maxSuffix = max($maxSuffix, (int) $matches[1]);
+                }
+            }
+
+            $seq = $maxSuffix + 1;
+            do {
+                $candidate = "{$prefix}{$seq}";
+                $exists = SalesOrder::query()->where('order_code', $candidate)->exists();
+                $seq++;
+            } while ($exists);
+
+            return $candidate;
+        });
+
+        return $code;
+    }
+
+    public function generateRevisionOrderCode(SalesOrder $order): string
+    {
+        /** @var string $code */
+        $code = Cache::lock('erp:order_code', 5)->block(5, function () use ($order): string {
+            $baseCode = preg_replace('/-r\d+$/', '', $order->order_code) ?? $order->order_code;
+            $revNum = max(1, $order->revision);
+
+            $candidate = "{$baseCode}-r{$revNum}";
+            while (SalesOrder::query()->where('id', '!=', $order->id)->where('order_code', $candidate)->exists()) {
+                $revNum++;
+                $candidate = "{$baseCode}-r{$revNum}";
+            }
 
             return $candidate;
         });
@@ -150,7 +205,7 @@ class OrderDecisionService
                     if ($hasFulfillable) {
                         if ($backorderItems->isNotEmpty()) {
                             $child = SalesOrder::create([
-                                'order_code' => $this->generateOrderCode(),
+                                'order_code' => $this->generateBackorderOrderCode($so),
                                 'buyer_id' => $so->buyer_id,
                                 'parent_order_id' => $so->id,
                                 'source' => $so->source,
@@ -298,7 +353,7 @@ class OrderDecisionService
                 agentRunId: $agentRunId,
                 toolName: 'create_backorder',
                 toolTier: ToolTier::DRAFT,
-                outputSummary: "SO backorder {$childBackorder->order_code} dibuat dengan status WAITING_STOCK (harga terkunci).",
+                outputSummary: "Pesanan tunggu stok {$childBackorder->order_code} dibuat (harga terkunci).",
                 outputJson: [
                     'backorder_id' => $childBackorder->id,
                     'backorder_code' => $childBackorder->order_code,
@@ -326,7 +381,7 @@ class OrderDecisionService
                 OrderStatus::PENDING_APPROVAL => $childBackorder instanceof SalesOrder
                     ? "Terima kasih. Pesanan {$lockedOrder->order_code} diteruskan untuk verifikasi Manajer. Sisa stok dicatat sebagai backorder {$childBackorder->order_code} dengan harga terkunci."
                     : "Terima kasih. Konfirmasi pesanan {$lockedOrder->order_code} diterima dan sedang menunggu verifikasi Manajer.",
-                OrderStatus::WAITING_STOCK => "Terima kasih. Pesanan {$lockedOrder->order_code} dicatat sebagai backorder (WAITING_STOCK) dengan harga terkunci.",
+                OrderStatus::WAITING_STOCK => "Terima kasih. Pesanan {$lockedOrder->order_code} dicatat dalam antrean tunggu stok dengan harga terkunci.",
                 OrderStatus::CANCELLED => "Pesanan {$lockedOrder->order_code} telah dibatalkan. Reservasi stok telah dilepas.",
                 default => "Pembaruan pesanan {$lockedOrder->order_code} telah dicatat.",
             };
@@ -358,7 +413,7 @@ class OrderDecisionService
             $so = SalesOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
             if ($so->status !== OrderStatus::NEEDS_REVIEW) {
-                throw new DomainException("Hanya pesanan berstatus NEEDS_REVIEW yang dapat diselesaikan (saat ini {$so->status->value}).");
+                throw new DomainException("Hanya pesanan berstatus Perlu Tinjauan yang dapat diselesaikan (saat ini {$so->status->value}).");
             }
 
             $before = [

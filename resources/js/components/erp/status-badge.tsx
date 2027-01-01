@@ -1,84 +1,183 @@
-import { cn } from '@/lib/utils';
+import {
+    Ban,
+    Bot,
+    CircleAlert,
+    CircleCheck,
+    CircleHelp,
+    CircleMinus,
+    CircleX,
+    ClipboardPaste,
+    Clock,
+    Copy,
+    CreditCard,
+    Eye,
+    Hourglass,
+    Inbox,
+    Info,
+    LoaderCircle,
+    MessageCircle,
+    MessageSquare,
+    PackageX,
+    Pencil,
+    TrendingUp,
+    TriangleAlert,
+    Truck,
+    Upload,
+    UserPlus,
+    Zap,
+} from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { humanizeIdentifier } from '@/lib/labels';
 
 type Tone = 'amber' | 'indigo' | 'emerald' | 'rose' | 'slate';
+type IconComponent = typeof Info;
 
-const TONE_CLASSES: Record<Tone, string> = {
-    amber: 'bg-[#FFFBEB] text-[#78350F] border-[#FDE68A] dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-700',
-    indigo: 'bg-[#EEF2FF] text-[#1E1B4B] border-[#C7D2FE] dark:bg-indigo-950/70 dark:text-indigo-200 dark:border-indigo-700',
-    emerald:
-        'bg-[#ECFDF5] text-[#064E3B] border-[#A7F3D0] dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-700',
-    rose: 'bg-[#FFF1F2] text-[#881337] border-[#FECDD3] dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-700',
-    slate: 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-600',
+const TONE_ICONS: Record<Tone, IconComponent> = {
+    emerald: CircleCheck,
+    amber: TriangleAlert,
+    rose: CircleX,
+    indigo: Info,
+    slate: CircleMinus,
 };
 
-const ORDER_STATUS_META: Record<string, { label: string; tone: Tone }> = {
-    RECEIVED: { label: 'Diterima', tone: 'indigo' },
-    PROCESSING: { label: 'Diproses AI', tone: 'indigo' },
-    NEEDS_REVIEW: { label: 'Perlu Tinjauan', tone: 'amber' },
-    AGENT_FAILED: { label: 'Agen Gagal', tone: 'rose' },
-    AWAITING_BUYER: { label: 'Menunggu Pembeli', tone: 'amber' },
-    PENDING_APPROVAL: { label: 'Menunggu Persetujuan', tone: 'amber' },
-    AWAITING_PAYMENT: { label: 'Menunggu Pembayaran', tone: 'amber' },
-    PAID: { label: 'Lunas', tone: 'emerald' },
-    SHIPPED: { label: 'Dikirim', tone: 'emerald' },
-    REJECTED: { label: 'Ditolak', tone: 'rose' },
-    CANCELLED: { label: 'Dibatalkan', tone: 'rose' },
-    EXPIRED: { label: 'Kedaluwarsa', tone: 'rose' },
-    WAITING_STOCK: { label: 'Menunggu Stok', tone: 'indigo' },
+const ORDER_STATUS_META: Record<
+    string,
+    { label: string; tone: Tone; icon: IconComponent }
+> = {
+    RECEIVED: { label: 'Diterima', tone: 'indigo', icon: Inbox },
+    PROCESSING: { label: 'Diproses', tone: 'indigo', icon: LoaderCircle },
+    NEEDS_REVIEW: {
+        label: 'Perlu Tinjauan',
+        tone: 'amber',
+        icon: CircleAlert,
+    },
+    AGENT_FAILED: { label: 'Gagal Proses', tone: 'rose', icon: CircleX },
+    AWAITING_BUYER: {
+        label: 'Menunggu Pembeli',
+        tone: 'amber',
+        icon: MessageSquare,
+    },
+    PENDING_APPROVAL: {
+        label: 'Menunggu Persetujuan',
+        tone: 'amber',
+        icon: Clock,
+    },
+    AWAITING_PAYMENT: {
+        label: 'Menunggu Pembayaran',
+        tone: 'amber',
+        icon: CreditCard,
+    },
+    PAID: { label: 'Lunas', tone: 'emerald', icon: CircleCheck },
+    SHIPPED: { label: 'Dikirim', tone: 'emerald', icon: Truck },
+    REJECTED: { label: 'Ditolak', tone: 'rose', icon: Ban },
+    CANCELLED: { label: 'Dibatalkan', tone: 'rose', icon: CircleX },
+    EXPIRED: { label: 'Kedaluwarsa', tone: 'rose', icon: Clock },
+    WAITING_STOCK: {
+        label: 'Menunggu Stok',
+        tone: 'amber',
+        icon: Hourglass,
+    },
 };
 
-const FLAG_META: Record<string, { label: string; tone: Tone }> = {
-    PARTIAL_STOCK: { label: 'Stok Sebagian', tone: 'amber' },
-    OUT_OF_STOCK: { label: 'Stok Habis', tone: 'rose' },
-    UNMAPPED_SKU: { label: 'SKU Belum Terpetakan', tone: 'rose' },
-    LOW_CONFIDENCE_MATCH: { label: 'Kecocokan Rendah', tone: 'amber' },
-    UNKNOWN_BUYER: { label: 'Pembeli Baru', tone: 'rose' },
-    DUPLICATE_ORDER: { label: 'Potensi Duplikat', tone: 'amber' },
-    QTY_OUTLIER: { label: 'Jumlah Tidak Wajar', tone: 'amber' },
+const FLAG_META: Record<
+    string,
+    { label: string; tone: Tone; icon: IconComponent }
+> = {
+    PARTIAL_STOCK: {
+        label: 'Stok Kurang dari Permintaan',
+        tone: 'amber',
+        icon: TriangleAlert,
+    },
+    OUT_OF_STOCK: { label: 'Stok Habis', tone: 'rose', icon: PackageX },
+    UNMAPPED_SKU: {
+        label: 'Produk Belum Cocok',
+        tone: 'amber',
+        icon: CircleHelp,
+    },
+    LOW_CONFIDENCE_MATCH: {
+        label: 'Kecocokan Rendah',
+        tone: 'amber',
+        icon: TriangleAlert,
+    },
+    UNKNOWN_BUYER: { label: 'Pembeli Baru', tone: 'rose', icon: UserPlus },
+    DUPLICATE_ORDER: {
+        label: 'Potensi Duplikat',
+        tone: 'amber',
+        icon: Copy,
+    },
+    QTY_OUTLIER: {
+        label: 'Jumlah Tidak Wajar',
+        tone: 'rose',
+        icon: TrendingUp,
+    },
 };
 
-const SOURCE_LABELS: Record<string, string> = {
-    WA_WEBHOOK: 'WhatsApp',
-    SIMULATOR: 'Simulator',
-    UPLOAD: 'Unggah PO',
-    PASTE: 'Tempel Teks',
+const SOURCE_META: Record<string, { label: string; icon: IconComponent }> = {
+    WA_WEBHOOK: { label: 'WhatsApp', icon: MessageCircle },
+    SIMULATOR: { label: 'Simulator', icon: Bot },
+    UPLOAD: { label: 'Unggah Nota', icon: Upload },
+    PASTE: { label: 'Tempel Teks', icon: ClipboardPaste },
 };
 
 export function PillBadge({
     tone,
     children,
     className,
+    showIcon = true,
+    icon,
 }: {
     tone: Tone;
     children: React.ReactNode;
     className?: string;
+    showIcon?: boolean;
+    icon?: React.ReactNode;
 }) {
+    const DefaultIcon = TONE_ICONS[tone];
+
     return (
-        <span
-            className={cn(
-                'inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium whitespace-nowrap',
-                TONE_CLASSES[tone],
-                className,
-            )}
-        >
+        <Badge variant={tone} className={className}>
+            {showIcon &&
+                (icon ?? <DefaultIcon className="size-3" aria-hidden="true" />)}
             {children}
-        </span>
+        </Badge>
     );
 }
 
 export function OrderStatusBadge({ status }: { status: string }) {
-    const meta = ORDER_STATUS_META[status] ?? {
-        label: status,
-        tone: 'slate' as Tone,
-    };
+    const meta = ORDER_STATUS_META[status];
+    const Icon = meta?.icon ?? TONE_ICONS.slate;
 
-    return <PillBadge tone={meta.tone}>{meta.label}</PillBadge>;
+    return (
+        <PillBadge
+            tone={meta?.tone ?? 'slate'}
+            icon={
+                <Icon
+                    className={
+                        status === 'PROCESSING'
+                            ? 'size-3 animate-spin'
+                            : 'size-3'
+                    }
+                    aria-hidden="true"
+                />
+            }
+        >
+            {meta?.label ?? humanizeIdentifier(status)}
+        </PillBadge>
+    );
 }
 
 export function AnomalyFlagBadge({ flag }: { flag: string }) {
-    const meta = FLAG_META[flag] ?? { label: flag, tone: 'amber' as Tone };
+    const meta = FLAG_META[flag];
+    const Icon = meta?.icon ?? TriangleAlert;
 
-    return <PillBadge tone={meta.tone}>{meta.label}</PillBadge>;
+    return (
+        <PillBadge
+            tone={meta?.tone ?? 'amber'}
+            icon={<Icon className="size-3" aria-hidden="true" />}
+        >
+            {meta?.label ?? humanizeIdentifier(flag)}
+        </PillBadge>
+    );
 }
 
 export function ToolTierBadge({ tier }: { tier: string | null }) {
@@ -86,33 +185,46 @@ export function ToolTierBadge({ tier }: { tier: string | null }) {
         return null;
     }
 
-    const tone: Tone =
-        tier === 'EXECUTE' ? 'emerald' : tier === 'DRAFT' ? 'amber' : 'indigo';
     const label =
-        tier === 'EXECUTE' ? 'EXECUTE' : tier === 'DRAFT' ? 'DRAFT' : 'READ';
+        tier === 'EXECUTE' ? 'PROSES' : tier === 'DRAFT' ? 'DRAF' : 'BACA';
+    const Icon = tier === 'EXECUTE' ? Zap : tier === 'DRAFT' ? Pencil : Eye;
 
     return (
-        <PillBadge tone={tone} className="font-mono text-[11px]">
+        <PillBadge
+            tone="indigo"
+            icon={<Icon className="size-3" aria-hidden="true" />}
+            className="rounded-full px-2 py-0.5 font-mono text-xs font-semibold tracking-wide"
+        >
             {label}
         </PillBadge>
     );
 }
 
 export function SourceBadge({ source }: { source: string }) {
+    const meta = SOURCE_META[source];
+    const Icon = meta?.icon ?? Info;
+
     return (
         <PillBadge
             tone={source === 'SIMULATOR' ? 'indigo' : 'slate'}
-            className="text-[11px]"
+            icon={<Icon className="size-3" aria-hidden="true" />}
+            className="text-xs"
         >
-            {SOURCE_LABELS[source] ?? source}
+            {meta?.label ?? humanizeIdentifier(source)}
         </PillBadge>
     );
 }
 
 export function ChannelBadge({ channel }: { channel: string }) {
+    const isSimulator = channel === 'SIMULATOR';
+    const Icon = isSimulator ? Bot : MessageCircle;
+
     return (
-        <PillBadge tone={channel === 'SIMULATOR' ? 'indigo' : 'emerald'}>
-            {channel === 'SIMULATOR' ? 'Simulator' : 'WhatsApp'}
+        <PillBadge
+            tone={isSimulator ? 'indigo' : 'emerald'}
+            icon={<Icon className="size-3" aria-hidden="true" />}
+        >
+            {isSimulator ? 'Simulator' : 'WhatsApp'}
         </PillBadge>
     );
 }

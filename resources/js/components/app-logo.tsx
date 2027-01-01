@@ -1,17 +1,21 @@
-import { Package } from 'lucide-react';
-
 export default function AppLogo() {
     return (
         <>
-            <div className="flex aspect-square size-8 shrink-0 items-center justify-center rounded-md bg-white/15 text-white ring-1 ring-white/25">
-                <Package className="size-4" aria-hidden="true" />
+            <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-white pl-px">
+                <img
+                    src="/images/pasokin-logo.svg"
+                    alt="Logo PasokIn"
+                    width={26}
+                    height={19}
+                    className="h-[19px] w-[26px] shrink-0"
+                />
             </div>
-            <div className="ml-1 grid flex-1 text-left leading-tight">
-                <span className="truncate text-sm font-semibold text-white">
-                    NusaSupply
+            <div className="ml-1 grid flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
+                <span className="truncate text-base font-bold tracking-[-0.25px] text-white uppercase">
+                    PASOKIN
                 </span>
-                <span className="truncate text-[11px] text-[#E0E7FF]">
-                    Agentic B2B ERP
+                <span className="truncate text-xs font-medium tracking-[0.6px] text-[#c7d2fe]">
+                    Pasok Tanpa Ribet
                 </span>
             </div>
         </>

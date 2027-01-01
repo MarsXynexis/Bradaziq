@@ -41,7 +41,7 @@ class BuyerController extends Controller
             $query->where('channel', $channel);
         }
 
-        $buyers = $query->paginate(20)->withQueryString()->through(fn (Buyer $buyer): array => [
+        $buyers = $query->paginate(200)->withQueryString()->through(fn (Buyer $buyer): array => [
             'id' => $buyer->id,
             'store_name' => $buyer->store_name,
             'owner_name' => $buyer->owner_name,

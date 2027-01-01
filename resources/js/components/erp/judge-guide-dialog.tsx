@@ -22,19 +22,19 @@ const STEPS = [
     },
     {
         title: '2. Pilih opsi konfirmasi pembeli',
-        body: 'Klik tombol interaktif Kirim + Backorder pada balasan simulator. Sistem memproses keputusan secara deterministik dan membuat SO backorder WAITING_STOCK dengan harga terkunci.',
+        body: 'Klik tombol interaktif Kirim + Tunggu Stok pada balasan simulator. Sistem memproses pilihan secara langsung dan membuat pesanan tunggu stok dengan harga terkunci.',
         href: '/orders',
-        cta: 'Lihat Incoming Orders',
+        cta: 'Lihat Pesanan Masuk',
     },
     {
         title: '3. Tinjau dan Setujui (Manajer)',
-        body: 'Masuk sebagai Manajer, buka Antrean Persetujuan, cek flag stok sebagian, lalu tekan Approve & Eksekusi. Reservasi berubah ke hard reserve, invoice PDF terbit, dan stok fisik belum dipotong.',
+        body: 'Masuk sebagai Manajer, buka Antrean Persetujuan, cek tanda stok sebagian, lalu tekan Setujui & Proses Pesanan. Stok akan dikunci permanen, invoice PDF terbit, dan stok fisik belum dipotong.',
         href: '/approvals',
         cta: 'Buka Antrean Persetujuan',
     },
     {
-        title: '4. Lunasi dan alokasikan backorder',
-        body: 'Gunakan tombol Simulasikan Pembayaran Lunas (DEMO) pada detail SO untuk memotong stok dan menerbitkan DO. Lalu catat Barang Masuk untuk memicu alokasi FIFO backorder otomatis.',
+        title: '4. Lunasi dan penuhi pesanan tunggu stok',
+        body: 'Gunakan tombol Simulasikan Pembayaran Lunas (DEMO) pada detail pesanan untuk memotong stok dan menerbitkan surat jalan. Lalu catat Barang Masuk untuk memproses antrean tunggu stok otomatis.',
         href: '/inventory',
         cta: 'Buka Stok & Barang Masuk',
     },
@@ -47,9 +47,9 @@ export function JudgeGuideDialog({ open, onOpenChange }: Props) {
                 <DialogHeader>
                     <DialogTitle>Panduan Pengujian Demo (Juri)</DialogTitle>
                     <DialogDescription>
-                        Ikuti 4 langkah singkat ini untuk menguji alur penuh
-                        Human-in-the-Loop dari chat pesanan hingga pemotongan
-                        stok dan backorder.
+                        Ikuti 4 langkah singkat ini untuk menguji alur lengkap
+                        persetujuan manajer dari chat pesanan hingga pemotongan
+                        stok dan antrean tunggu stok.
                     </DialogDescription>
                 </DialogHeader>
 

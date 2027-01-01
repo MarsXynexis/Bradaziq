@@ -1,9 +1,22 @@
 import { Head, router } from '@inertiajs/react';
-import { RefreshCw, RotateCcw } from 'lucide-react';
+import {
+    CircleCheck,
+    RotateCcw,
+    Trash2,
+    TriangleAlert,
+    X,
+} from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { PillBadge } from '@/components/erp/status-badge';
 import { Button } from '@/components/ui/button';
+import {
+    Card,
+    CardContent,
+    CardDescription,
+    CardHeader,
+    CardTitle,
+} from '@/components/ui/card';
 import {
     Dialog,
     DialogContent,
@@ -32,15 +45,28 @@ type Props = {
         payment_expiry_hours: number;
         gemini_model: string;
     };
+    orderCounts?: {
+        orders: number;
+        pending_approvals: number;
+        wa_messages: number;
+        queue_jobs: number;
+    };
 };
 
 const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Kontrol', href: '/audit-logs' },
+    { title: 'Kontrol & Sistem', href: '/audit-logs' },
     { title: 'Pengaturan Demo & Status Integrasi', href: '/demo-settings' },
 ];
 
-export default function DemoSettings({ integrations, rules }: Props) {
+export default function DemoSettings({
+    integrations,
+    rules,
+    orderCounts,
+}: Props) {
     const [checking, setChecking] = useState(false);
+    const [clearOrdersOpen, setClearOrdersOpen] = useState(false);
+    const [clearConfirmText, setClearConfirmText] = useState('');
+    const [clearingOrders, setClearingOrders] = useState(false);
     const [resetOpen, setResetOpen] = useState(false);
     const [confirmText, setConfirmText] = useState('');
     const [resetting, setResetting] = useState(false);
@@ -53,6 +79,26 @@ export default function DemoSettings({ integrations, rules }: Props) {
             {
                 preserveScroll: true,
                 onFinish: () => setChecking(false),
+            },
+        );
+    };
+
+    const handleClearOrders = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (clearConfirmText !== 'HAPUS') {
+            return;
+        }
+        setClearingOrders(true);
+        router.post(
+            '/demo/clear-orders',
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => {
+                    setClearingOrders(false);
+                    setClearOrdersOpen(false);
+                    setClearConfirmText('');
+                },
             },
         );
     };
@@ -80,175 +126,320 @@ export default function DemoSettings({ integrations, rules }: Props) {
         <>
             <Head title="Pengaturan Demo & Status Integrasi" />
 
-            <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-5 p-4 md:p-6">
-                <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 p-4 md:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h1 className="text-2xl font-bold text-foreground">
+                        <h1 className="text-3xl font-bold tracking-tight text-foreground">
                             Pengaturan Demo & Status Integrasi
                         </h1>
                         <p className="mt-1 text-sm text-muted-foreground">
-                            Pantau kesiapan layanan terhubung, aturan
-                            operasional, dan kontrol reset data simulasi.
+                            Cek status koneksi layanan, pratinjau notifikasi,
+                            dan reset data simulasi.
                         </p>
                     </div>
-                    <PillBadge tone={rules.demo_mode ? 'amber' : 'slate'}>
-                        APP_DEMO_MODE={rules.demo_mode ? 'true' : 'false'}
+                    <PillBadge
+                        tone="slate"
+                        className="font-mono text-xs"
+                    >
+                        {rules.demo_mode
+                            ? 'Mode Demo Aktif'
+                            : 'Mode Produksi'}
                     </PillBadge>
                 </div>
 
-                <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.25fr_0.75fr]">
-                    <section className="rounded-lg border border-border bg-card">
-                        <div className="flex items-center justify-between border-b border-border px-4 py-3">
-                            <div>
-                                <h2 className="text-[15px] font-medium text-foreground">
+                <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-2">
+                    <Card className="flex h-full flex-col gap-0 overflow-hidden rounded-[12px] border-border bg-card py-0 shadow-none">
+                        <CardHeader className="flex-row items-center justify-between gap-3 border-b border-border px-5 py-4">
+                            <div className="min-w-0 space-y-0.5">
+                                <CardTitle className="text-base font-semibold">
                                     Status Koneksi Layanan
-                                </h2>
-                                <p className="text-xs text-muted-foreground">
-                                    Pemeriksaan langsung terhadap konfigurasi
-                                    dan konektivitas basis data.
-                                </p>
+                                </CardTitle>
+                                <CardDescription className="text-xs">
+                                    Cek kesiapan AI, basis data, notifikasi, dan
+                                    pembayaran.
+                                </CardDescription>
                             </div>
                             <Button
                                 type="button"
                                 variant="outline"
                                 size="sm"
+                                className="h-8 shrink-0 text-xs font-medium"
                                 disabled={checking}
                                 onClick={handleCheck}
                             >
-                                <RefreshCw
-                                    className={`size-3.5 ${checking ? 'animate-spin' : ''}`}
-                                    aria-hidden="true"
-                                />
+                                {checking && <Spinner />}
                                 Uji Koneksi
                             </Button>
-                        </div>
+                        </CardHeader>
 
                         <ul className="divide-y divide-border">
                             {integrations.map((item) => (
                                 <li
                                     key={item.key}
-                                    className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5"
+                                    className="flex items-start justify-between gap-3 px-5 py-3.5"
                                 >
-                                    <div className="min-w-0">
-                                        <p className="text-sm font-medium text-foreground">
+                                    <div className="min-w-0 space-y-0.5">
+                                        <p className="text-sm font-semibold text-foreground">
                                             {item.label}
                                         </p>
-                                        <p className="font-mono text-xs text-muted-foreground">
+                                        <p className="truncate font-mono text-xs text-muted-foreground">
                                             {item.detail}
                                         </p>
                                     </div>
                                     <PillBadge
                                         tone={item.ready ? 'emerald' : 'amber'}
+                                        className="shrink-0"
                                     >
                                         {item.status_label}
                                     </PillBadge>
                                 </li>
                             ))}
                         </ul>
-                    </section>
+                    </Card>
 
-                    <div className="flex flex-col gap-5">
-                        <section className="rounded-lg border border-border bg-card p-4">
-                            <h2 className="text-[15px] font-medium text-foreground">
-                                Parameter Aturan Bisnis
-                            </h2>
-                            <dl className="mt-3 divide-y divide-border text-sm">
-                                <div className="flex items-center justify-between py-2.5">
-                                    <dt className="text-muted-foreground">
-                                        Batas Konfirmasi Pembeli
-                                    </dt>
-                                    <dd className="tabular-data font-medium">
-                                        {rules.confirm_expiry_hours} jam
-                                    </dd>
+                    <Card className="flex h-full flex-col gap-0 overflow-hidden rounded-[12px] border-border bg-card py-0 shadow-none">
+                        <CardHeader className="border-b border-border px-5 py-4">
+                            <div className="space-y-0.5">
+                                <CardTitle className="text-base font-semibold">
+                                    Pratinjau Notifikasi
+                                </CardTitle>
+                                <CardDescription className="text-xs">
+                                    Contoh tampilan notifikasi saat aksi
+                                    berhasil atau menemukan peringatan stok.
+                                </CardDescription>
+                            </div>
+                        </CardHeader>
+                        <CardContent className="flex flex-1 flex-col justify-between gap-4 p-5">
+                            <div className="space-y-2.5 rounded-[10px] border border-border bg-muted/40 p-3">
+                                <div className="relative overflow-hidden rounded-[10px] border border-border bg-card px-3.5 py-3 shadow-xs">
+                                    <div className="flex items-start gap-3">
+                                        <span className="flex size-8 shrink-0 items-center justify-center rounded-[8px] border border-[#A7F3D0] bg-[#ECFDF5] text-[#059669]">
+                                            <CircleCheck className="size-4" />
+                                        </span>
+                                        <div className="min-w-0 flex-1">
+                                            <p className="text-xs font-semibold text-foreground">
+                                                Pesanan Disetujui
+                                            </p>
+                                            <p className="text-xs text-muted-foreground">
+                                                Pesanan terkunci & tagihan
+                                                terbit.
+                                            </p>
+                                        </div>
+                                        <X className="size-3.5 text-muted-foreground" />
+                                    </div>
+                                    <div className="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-[#ECFDF5]">
+                                        <div className="h-full w-3/4 bg-[#059669]" />
+                                    </div>
                                 </div>
-                                <div className="flex items-center justify-between py-2.5">
-                                    <dt className="text-muted-foreground">
-                                        Batas Pembayaran Midtrans
-                                    </dt>
-                                    <dd className="tabular-data font-medium">
-                                        {rules.payment_expiry_hours} jam
-                                    </dd>
+                                <div className="relative overflow-hidden rounded-[10px] border border-border bg-card px-3.5 py-3 shadow-xs">
+                                    <div className="flex items-start gap-3">
+                                        <span className="flex size-8 shrink-0 items-center justify-center rounded-[8px] border border-[#FCD34D] bg-[#FFFBEB] text-[#D97706]">
+                                            <TriangleAlert className="size-4" />
+                                        </span>
+                                        <div className="min-w-0 flex-1">
+                                            <p className="text-xs font-semibold text-foreground">
+                                                Stok Kurang dari Permintaan
+                                                Terdeteksi
+                                            </p>
+                                            <p className="text-xs text-muted-foreground">
+                                                Produk tersedia 25 dari 40
+                                                karton.
+                                            </p>
+                                        </div>
+                                        <X className="size-3.5 text-muted-foreground" />
+                                    </div>
+                                    <div className="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-[#FFFBEB]">
+                                        <div className="h-full w-3/5 bg-[#D97706]" />
+                                    </div>
                                 </div>
-                                <div className="flex items-center justify-between py-2.5">
-                                    <dt className="text-muted-foreground">
-                                        Model Gemini Aktif
-                                    </dt>
-                                    <dd className="font-mono text-xs font-medium">
-                                        {rules.gemini_model}
-                                    </dd>
-                                </div>
-                                <div className="flex items-center justify-between py-2.5">
-                                    <dt className="text-muted-foreground">
-                                        Mode Agen
-                                    </dt>
-                                    <dd>
-                                        <PillBadge tone="indigo">
-                                            Persetujuan Manajer Wajib
-                                        </PillBadge>
-                                    </dd>
-                                </div>
-                            </dl>
-                        </section>
-
-                        <section className="rounded-lg border border-border bg-card p-4">
-                            <h2 className="text-[15px] font-medium text-foreground">
-                                Pratinjau Notifikasi (Toast)
-                            </h2>
-                            <p className="mt-1 text-xs text-muted-foreground">
-                                Uji umpan balik instan ketika aksi berhasil atau
-                                ditolak.
-                            </p>
-                            <div className="mt-3 flex flex-wrap gap-2">
+                            </div>
+                            <div className="flex flex-wrap gap-2">
                                 <Button
                                     type="button"
                                     variant="outline"
                                     size="sm"
+                                    className="h-8 text-xs font-medium"
                                     onClick={() =>
-                                        toast.success(
-                                            'Pesanan berhasil disetujui dan invoice terbit.',
-                                        )
+                                        toast.success('Pesanan Disetujui', {
+                                            description:
+                                                'Pesanan terkunci & tagihan terbit.',
+                                        })
                                     }
                                 >
-                                    Uji Toast Sukses
+                                    Coba Notifikasi Berhasil
                                 </Button>
                                 <Button
                                     type="button"
                                     variant="outline"
                                     size="sm"
+                                    className="h-8 text-xs font-medium"
                                     onClick={() =>
-                                        toast.error(
-                                            'Stok tidak mencukupi untuk disetujui.',
+                                        toast.warning(
+                                            'Stok Kurang dari Permintaan Terdeteksi',
+                                            {
+                                                description:
+                                                    'Produk tersedia 25 dari 40 karton.',
+                                            },
                                         )
                                     }
                                 >
-                                    Uji Toast Gagal
+                                    Coba Notifikasi Peringatan
                                 </Button>
                             </div>
-                        </section>
-                    </div>
+                        </CardContent>
+                    </Card>
                 </div>
 
-                <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-[#FECDD3] bg-[#FFF1F2]/70 p-4 dark:border-rose-800 dark:bg-rose-950/30">
-                    <div>
-                        <h2 className="text-[15px] font-semibold text-[#881337] dark:text-rose-200">
-                            Zona Reset Data Demo
-                        </h2>
-                        <p className="mt-0.5 text-xs text-[#881337]/90 dark:text-rose-200/90">
-                            Menghapus seluruh transaksi percobaan, chat
-                            simulator, dan mutasi stok lalu menjalankan ulang
-                            seeder demo. Jeda minimum 60 detik antar reset.
-                        </p>
+                <Card className="gap-0 overflow-hidden rounded-[12px] border-border bg-card py-0 shadow-none">
+                    <CardHeader className="border-b border-border px-5 py-4">
+                        <div className="space-y-0.5">
+                            <CardTitle className="text-base font-semibold">
+                                Kelola & Reset Data
+                            </CardTitle>
+                            <CardDescription className="text-xs">
+                                Pilih bersihkan transaksi saja atau reset
+                                seluruh data ke kondisi demo awal.
+                            </CardDescription>
+                        </div>
+                    </CardHeader>
+                    <div className="divide-y divide-border">
+                        <div className="flex flex-wrap items-center justify-between gap-4 p-5">
+                            <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex items-center gap-2 text-[#B45309] dark:text-amber-300">
+                                    <Trash2
+                                        className="size-4 shrink-0"
+                                        aria-hidden="true"
+                                    />
+                                    <h2 className="text-sm font-semibold">
+                                        Reset Pesanan & Antrean
+                                    </h2>
+                                </div>
+                                <p className="text-xs text-muted-foreground">
+                                    Mengosongkan semua pesanan masuk, antrean
+                                    persetujuan, chat simulator, reservasi stok,
+                                    tagihan, surat jalan, serta tugas antrean.
+                                    Data produk, harga, mitra pembeli, dan
+                                    barang masuk tetap aman.
+                                </p>
+                                {orderCounts && (
+                                    <p className="tabular-data pt-0.5 text-xs text-muted-foreground">
+                                        {orderCounts.orders} Pesanan ·{' '}
+                                        {orderCounts.pending_approvals} Menunggu
+                                        Persetujuan · {orderCounts.wa_messages}{' '}
+                                        Pesan WA · {orderCounts.queue_jobs}{' '}
+                                        Tugas Antrean
+                                    </p>
+                                )}
+                            </div>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                className="h-9 shrink-0 border-[#FCD34D] bg-[#FFFBEB] text-xs font-medium text-[#92400E] hover:bg-[#FEF3C7] dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200 dark:hover:bg-amber-950/70"
+                                onClick={() => setClearOrdersOpen(true)}
+                            >
+                                <Trash2 className="size-4" aria-hidden="true" />
+                                Reset Pesanan & Antrean
+                            </Button>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-4 p-5">
+                            <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex items-center gap-2 text-[#991B1B] dark:text-rose-300">
+                                    <TriangleAlert
+                                        className="size-4 shrink-0"
+                                        aria-hidden="true"
+                                    />
+                                    <h2 className="text-sm font-semibold">
+                                        Reset Seluruh Data Demo
+                                    </h2>
+                                </div>
+                                <p className="text-xs text-muted-foreground">
+                                    Menghapus semua pesanan uji, riwayat chat
+                                    simulator, dan mutasi stok, lalu
+                                    mengembalikan data demo awal. Jeda reset 60
+                                    detik.
+                                </p>
+                            </div>
+                            <Button
+                                type="button"
+                                variant="destructive"
+                                className="h-9 shrink-0 bg-[#B91C1C] text-xs font-medium hover:bg-[#991B1B]"
+                                onClick={() => setResetOpen(true)}
+                            >
+                                <RotateCcw
+                                    className="size-4"
+                                    aria-hidden="true"
+                                />
+                                Reset Seluruh Data Demo
+                            </Button>
+                        </div>
                     </div>
-                    <Button
-                        type="button"
-                        variant="destructive"
-                        onClick={() => setResetOpen(true)}
-                    >
-                        <RotateCcw className="size-4" aria-hidden="true" />
-                        Reset Seluruh Data Demo
-                    </Button>
-                </section>
+                </Card>
             </div>
+
+            <Dialog
+                open={clearOrdersOpen}
+                onOpenChange={(open) => {
+                    setClearOrdersOpen(open);
+                    if (!open) setClearConfirmText('');
+                }}
+            >
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>
+                            Konfirmasi Reset Pesanan & Antrean
+                        </DialogTitle>
+                        <DialogDescription>
+                            Ketik <strong>HAPUS</strong> untuk mengosongkan
+                            seluruh pesanan masuk, antrean persetujuan, riwayat
+                            chat, reservasi stok, dan tugas antrean. Data master
+                            tidak akan terhapus.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={handleClearOrders} className="space-y-4">
+                        <div className="space-y-1.5">
+                            <Label htmlFor="clear-orders-confirm">
+                                Konfirmasi Ganda
+                            </Label>
+                            <Input
+                                id="clear-orders-confirm"
+                                required
+                                value={clearConfirmText}
+                                onChange={(e) =>
+                                    setClearConfirmText(
+                                        e.target.value.toUpperCase(),
+                                    )
+                                }
+                                placeholder="HAPUS"
+                                className="font-mono"
+                            />
+                        </div>
+                        <div className="flex justify-end gap-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => {
+                                    setClearOrdersOpen(false);
+                                    setClearConfirmText('');
+                                }}
+                            >
+                                Batal
+                            </Button>
+                            <Button
+                                type="submit"
+                                variant="destructive"
+                                disabled={
+                                    clearingOrders ||
+                                    clearConfirmText !== 'HAPUS'
+                                }
+                            >
+                                {clearingOrders && <Spinner />}
+                                Ya, Kosongkan Pesanan
+                            </Button>
+                        </div>
+                    </form>
+                </DialogContent>
+            </Dialog>
 
             <Dialog open={resetOpen} onOpenChange={setResetOpen}>
                 <DialogContent className="sm:max-w-md">
@@ -256,7 +447,7 @@ export default function DemoSettings({ integrations, rules }: Props) {
                         <DialogTitle>Konfirmasi Reset Data Demo</DialogTitle>
                         <DialogDescription>
                             Ketik <strong>RESET</strong> untuk mengembalikan
-                            seluruh data transaksi ke kondisi awal seeder.
+                            seluruh data transaksi ke kondisi contoh awal.
                         </DialogDescription>
                     </DialogHeader>
                     <form onSubmit={handleReset} className="space-y-4">

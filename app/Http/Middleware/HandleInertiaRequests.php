@@ -43,7 +43,7 @@ class HandleInertiaRequests extends Middleware
 
         return [
             ...parent::share($request),
-            'name' => config('app.name', 'NusaSupply ERP'),
+            'name' => config('app.name', 'PasokIN ERP'),
             'demoMode' => (bool) config('erp.demo_mode'),
             'auth' => [
                 'user' => $user,
@@ -52,12 +52,34 @@ class HandleInertiaRequests extends Middleware
                 'success' => fn (): ?string => $request->session()->get('success'),
                 'error' => fn (): ?string => $request->session()->get('error'),
             ],
-            'navCounts' => $user !== null ? fn (): array => [
-                'pendingApproval' => SalesOrder::query()->where('status', OrderStatus::PENDING_APPROVAL)->count(),
-                'lowStock' => Product::query()->where('is_active', true)->whereColumn('on_hand', '<=', 'min_stock')->count(),
-                'activeAgents' => SalesOrder::query()->whereIn('status', [OrderStatus::RECEIVED, OrderStatus::PROCESSING])->count(),
-                'waitingBackorders' => SalesOrder::query()->where('status', OrderStatus::WAITING_STOCK)->count(),
-            ] : null,
+            'navCounts' => $user !== null ? function (): array {
+                $orderCounts = SalesOrder::query()
+                    ->selectRaw('status, COUNT(*) as aggregate')
+                    ->whereIn('status', [
+                        OrderStatus::PENDING_APPROVAL,
+                        OrderStatus::RECEIVED,
+                        OrderStatus::PROCESSING,
+                        OrderStatus::WAITING_STOCK,
+                        OrderStatus::NEEDS_REVIEW,
+                        OrderStatus::AGENT_FAILED,
+                        OrderStatus::PAID,
+                    ])
+                    ->groupBy('status')
+                    ->pluck('aggregate', 'status');
+
+                $count = fn (OrderStatus $status): int => (int) ($orderCounts[$status->value] ?? 0);
+
+                return [
+                    'pendingApproval' => $count(OrderStatus::PENDING_APPROVAL),
+                    'lowStock' => Product::query()->where('is_active', true)->whereColumn('on_hand', '<=', 'min_stock')->count(),
+                    'activeAgents' => $count(OrderStatus::RECEIVED) + $count(OrderStatus::PROCESSING),
+                    'waitingBackorders' => $count(OrderStatus::WAITING_STOCK),
+                    'ordersActionNeeded' => $count(OrderStatus::NEEDS_REVIEW)
+                        + $count(OrderStatus::PAID)
+                        + $count(OrderStatus::WAITING_STOCK)
+                        + $count(OrderStatus::AGENT_FAILED),
+                ];
+            } : null,
             'buyersQuickList' => $user !== null
                 ? fn () => Buyer::query()->orderBy('store_name')->get(['id', 'store_name', 'phone'])
                 : [],

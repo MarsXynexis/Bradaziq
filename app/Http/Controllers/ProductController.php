@@ -39,7 +39,7 @@ class ProductController extends Controller
             $query->where('is_active', false);
         }
 
-        $products = $query->paginate(20)->withQueryString()->through(function (Product $product): array {
+        $products = $query->paginate(200)->withQueryString()->through(function (Product $product): array {
             $firstTier = $product->priceTiers->first();
 
             return [

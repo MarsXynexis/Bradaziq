@@ -178,6 +178,7 @@ test('all authenticated ERP pages render and RBAC blocks Admin from Manager-only
 
     $this->get('/audit-logs')->assertForbidden();
     $this->get('/demo-settings')->assertForbidden();
+    $this->post('/demo/clear-orders')->assertForbidden();
     $this->post('/demo/reset')->assertForbidden();
     $this->post("/orders/{$order->id}/approve")->assertForbidden();
     $this->post("/orders/{$order->id}/reject", ['reason' => 'No'])->assertForbidden();
@@ -579,7 +580,7 @@ test('dashboard reports total lowStockCount even when more than 5 products are l
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('lowStockCount', $totalLow)
-            ->has('lowStockProducts', 5));
+            ->has('lowStockProducts', min($totalLow, 100)));
 });
 
 test('baileys webhook checks secret, dispatches new orders, and resolves exact option replies deterministically', function () {
@@ -658,4 +659,58 @@ test('demo settings probes baileys gateway health status accurately', function (
         ->assertInertia(fn (Assert $page) => $page
             ->where('integrations.4.ready', true)
             ->where('integrations.4.status_label', 'Terhubung'));
+});
+
+test('manager can clear orders and queue from demo settings while preserving master data', function () {
+    $manager = User::query()->where('email', 'manager@bradaziq.test')->firstOrFail();
+
+    $productsBefore = Product::query()->count();
+    $buyersBefore = Buyer::query()->count();
+    $usersBefore = User::query()->count();
+    $receiptsBefore = \App\Models\GoodsReceipt::query()->count();
+    $ordersBefore = SalesOrder::query()->count();
+    $receiptMovementsBefore = \App\Models\StockMovement::query()->where('ref_type', 'goods_receipt')->count();
+
+    expect($ordersBefore)->toBeGreaterThan(0);
+
+    $this->actingAs($manager)
+        ->post('/demo/clear-orders')
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    expect(SalesOrder::query()->count())->toBe(0)
+        ->and(SalesOrderItem::query()->count())->toBe(0)
+        ->and(\App\Models\StockReservation::query()->count())->toBe(0)
+        ->and(\App\Models\StockMovement::query()->where('ref_type', 'sales_order')->count())->toBe(0)
+        ->and(\App\Models\WaMessage::query()->count())->toBe(0)
+        ->and(\App\Models\AgentRun::query()->count())->toBe(0)
+        ->and(\App\Models\AgentStep::query()->count())->toBe(0)
+        ->and(Invoice::query()->count())->toBe(0)
+        ->and(\App\Models\Payment::query()->count())->toBe(0)
+        ->and(\App\Models\DeliveryOrder::query()->count())->toBe(0)
+        ->and(Product::query()->count())->toBe($productsBefore)
+        ->and(Buyer::query()->count())->toBe($buyersBefore)
+        ->and(User::query()->count())->toBe($usersBefore)
+        ->and(\App\Models\GoodsReceipt::query()->count())->toBe($receiptsBefore)
+        ->and(\App\Models\StockMovement::query()->where('ref_type', 'goods_receipt')->count())->toBe($receiptMovementsBefore)
+        ->and(AuditLog::query()->where('action', 'demo.clear_orders')->count())->toBe(1);
+});
+
+test('staff can send outbound message to buyer from order detail page', function () {
+    $admin = User::query()->where('email', 'admin@bradaziq.test')->firstOrFail();
+    $order = SalesOrder::query()->whereHas('buyer')->firstOrFail();
+
+    $this->actingAs($admin)
+        ->post("/orders/{$order->id}/messages", [
+            'body' => 'Halo, pesanan Anda sedang kami siapkan.',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    expect(\App\Models\WaMessage::query()
+        ->where('sales_order_id', $order->id)
+        ->where('direction', 'OUT')
+        ->where('body', 'Halo, pesanan Anda sedang kami siapkan.')
+        ->exists())->toBeTrue()
+        ->and(AuditLog::query()->where('action', 'order.message_sent')->count())->toBe(1);
 });

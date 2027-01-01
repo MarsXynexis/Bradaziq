@@ -15,11 +15,18 @@ use App\Jobs\RunFulfillmentAgent;
 use App\Models\Buyer;
 use App\Models\SalesOrder;
 use App\Models\WaMessage;
+use App\Services\Agent\AvailabilityInquiryService;
+use App\Services\Agent\InboundIntentClassifier;
 use Illuminate\Support\Carbon;
 
 class InboundMessageRouter
 {
-    public function __construct(private OrderDecisionService $decisions) {}
+    public function __construct(
+        private OrderDecisionService $decisions,
+        private InboundIntentClassifier $classifier,
+        private AvailabilityInquiryService $availability,
+        private WhatsAppService $whatsapp,
+    ) {}
 
     /**
      * @param  array<string, mixed>|null  $rawPayload
@@ -122,6 +129,78 @@ class InboundMessageRouter
                 'message' => $message,
                 'order' => $activeOrder,
                 'action' => 'DISPATCHED_BUYER_REPLY_AGENT',
+            ];
+        }
+
+        $classification = $this->classifier->classify($text, $rawFilePath);
+
+        if ($classification['intent'] === 'STOCK_INQUIRY') {
+            $reply = $this->availability->buildReply((string) $text);
+
+            $message = WaMessage::create([
+                'buyer_id' => $buyer?->id,
+                'sales_order_id' => null,
+                'sender_phone' => $normalizedPhone !== '' ? $normalizedPhone : $senderPhone,
+                'direction' => MessageDirection::IN,
+                'channel' => $channel,
+                'wa_message_id' => $waMessageId,
+                'type' => $type,
+                'body' => $text,
+                'payload' => array_merge($rawPayload ?? [], [
+                    'intent_filter' => [
+                        'intent' => $classification['intent'],
+                        'confidence' => $classification['confidence'],
+                        'source' => $classification['source'],
+                    ],
+                ]),
+                'status' => MessageStatus::RECEIVED,
+            ]);
+
+            if ($buyer instanceof Buyer) {
+                $this->whatsapp->sendText($buyer, $reply, null);
+            }
+
+            return [
+                'duplicate' => false,
+                'message' => $message,
+                'order' => null,
+                'action' => 'ANSWERED_AVAILABILITY',
+            ];
+        }
+
+        $isOrder = $classification['intent'] === 'ORDER'
+            && $classification['has_order_items']
+            && $classification['confidence'] >= 0.7;
+
+        if (! $isOrder) {
+            $message = WaMessage::create([
+                'buyer_id' => $buyer?->id,
+                'sales_order_id' => null,
+                'sender_phone' => $normalizedPhone !== '' ? $normalizedPhone : $senderPhone,
+                'direction' => MessageDirection::IN,
+                'channel' => $channel,
+                'wa_message_id' => $waMessageId,
+                'type' => $type,
+                'body' => $text,
+                'payload' => array_merge($rawPayload ?? [], [
+                    'intent_filter' => [
+                        'intent' => $classification['intent'],
+                        'confidence' => $classification['confidence'],
+                        'source' => $classification['source'],
+                    ],
+                ]),
+                'status' => MessageStatus::RECEIVED,
+            ]);
+
+            if ($buyer instanceof Buyer && $classification['reply'] !== null) {
+                $this->whatsapp->sendText($buyer, $classification['reply'], null);
+            }
+
+            return [
+                'duplicate' => false,
+                'message' => $message,
+                'order' => null,
+                'action' => 'IGNORED_NON_ORDER',
             ];
         }
 

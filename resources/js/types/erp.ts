@@ -40,6 +40,7 @@ export type NavCounts = {
     lowStock: number;
     activeAgents: number;
     waitingBackorders: number;
+    ordersActionNeeded: number;
 };
 
 export type QuickBuyer = {

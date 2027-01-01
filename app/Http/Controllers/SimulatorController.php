@@ -130,6 +130,8 @@ class SimulatorController extends Controller
         $flash = match ($result['action']) {
             'DETERMINISTIC_BUTTON_DECISION' => 'Keputusan tombol diproses langsung tanpa LLM.',
             'DISPATCHED_BUYER_REPLY_AGENT' => 'Balasan teks diteruskan ke Asisten AI.',
+            'ANSWERED_AVAILABILITY' => 'Pertanyaan ketersediaan produk dijawab otomatis berdasarkan stok gudang.',
+            'IGNORED_NON_ORDER' => 'Pesan terdeteksi bukan pesanan — tidak dimasukkan ke Pesanan Masuk.',
             default => 'Pesanan baru masuk ke antrean Asisten AI.',
         };
 

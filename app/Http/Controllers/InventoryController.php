@@ -4,9 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Enums\OrderStatus;
 use App\Enums\ReservationStatus;
+use App\Enums\ReservationType;
+use App\Enums\StockMovementType;
 use App\Exceptions\InsufficientStockException;
 use App\Models\Product;
 use App\Models\SalesOrder;
+use App\Models\SalesOrderItem;
 use App\Models\StockMovement;
 use App\Models\User;
 use App\Services\BackorderAllocator;
@@ -30,10 +33,20 @@ class InventoryController extends Controller
 
         $search = trim((string) $request->query('q', ''));
         $lowOnly = $request->boolean('low');
+        $movementSearch = trim((string) $request->query('mq', ''));
+        $movementType = trim((string) $request->query('mtype', ''));
 
         $productsQuery = Product::query()
             ->withSum(
                 ['activeReservations as active_reserved_qty' => fn ($query) => $query->where('status', ReservationStatus::ACTIVE)],
+                'qty',
+            )
+            ->withSum(
+                ['activeReservations as soft_reserved_qty' => fn ($query) => $query->where('status', ReservationStatus::ACTIVE)->where('type', ReservationType::SOFT)],
+                'qty',
+            )
+            ->withSum(
+                ['activeReservations as hard_reserved_qty' => fn ($query) => $query->where('status', ReservationStatus::ACTIVE)->where('type', ReservationType::HARD)],
                 'qty',
             )
             ->orderBy('name');
@@ -50,8 +63,17 @@ class InventoryController extends Controller
             $productsQuery->whereColumn('on_hand', '<=', 'min_stock');
         }
 
-        $products = $productsQuery->get()->map(function (Product $product): array {
+        $waitingByProduct = SalesOrderItem::query()
+            ->selectRaw('product_id, SUM(requested_qty) as total_waiting')
+            ->whereNotNull('product_id')
+            ->whereHas('salesOrder', fn ($q) => $q->where('status', OrderStatus::WAITING_STOCK))
+            ->groupBy('product_id')
+            ->pluck('total_waiting', 'product_id');
+
+        $products = $productsQuery->get()->map(function (Product $product) use ($waitingByProduct): array {
             $reserved = $product->reservedQty();
+            $softReserved = (int) ($product->getAttribute('soft_reserved_qty') ?? 0);
+            $hardReserved = (int) ($product->getAttribute('hard_reserved_qty') ?? 0);
             $available = max(0, $product->on_hand - $reserved);
 
             return [
@@ -61,17 +83,39 @@ class InventoryController extends Controller
                 'unit' => $product->unit,
                 'on_hand' => $product->on_hand,
                 'reserved' => $reserved,
+                'soft_reserved' => $softReserved,
+                'hard_reserved' => $hardReserved,
+                'waiting_stock_qty' => (int) ($waitingByProduct[$product->id] ?? 0),
                 'available' => $available,
                 'min_stock' => $product->min_stock,
                 'is_active' => $product->is_active,
                 'is_low_stock' => $product->is_active && $product->on_hand <= $product->min_stock,
             ];
-        });
+        })->sortBy([
+            fn (array $a, array $b): int => (($b['waiting_stock_qty'] > 0) <=> ($a['waiting_stock_qty'] > 0)),
+            fn (array $a, array $b): int => $b['waiting_stock_qty'] <=> $a['waiting_stock_qty'],
+            fn (array $a, array $b): int => strcasecmp($a['name'], $b['name']),
+        ])->values();
 
-        $movements = StockMovement::query()
+        $movementsQuery = StockMovement::query()
             ->with(['product:id,sku,name,unit', 'user:id,name'])
-            ->latest('id')
-            ->paginate(20, ['*'], 'movements_page')
+            ->latest('id');
+
+        if ($movementSearch !== '') {
+            $like = '%'.mb_strtolower($movementSearch).'%';
+            $movementsQuery->where(function ($q) use ($like): void {
+                $q->whereRaw("LOWER(COALESCE(note, '')) LIKE ?", [$like])
+                    ->orWhereRaw("LOWER(COALESCE(ref_type, '')) LIKE ?", [$like])
+                    ->orWhereHas('product', fn ($pq) => $pq->whereRaw('LOWER(sku) LIKE ?', [$like])->orWhereRaw('LOWER(name) LIKE ?', [$like]));
+            });
+        }
+
+        if ($movementType !== '' && StockMovementType::tryFrom($movementType) !== null) {
+            $movementsQuery->where('type', $movementType);
+        }
+
+        $movements = $movementsQuery
+            ->paginate(200, ['*'], 'movements_page')
             ->withQueryString()
             ->through(fn (StockMovement $movement): array => [
                 'id' => $movement->id,
@@ -133,6 +177,8 @@ class InventoryController extends Controller
             'filters' => [
                 'q' => $search,
                 'low' => $lowOnly,
+                'mq' => $movementSearch,
+                'mtype' => $movementType,
             ],
             'products' => $products,
             'allProducts' => $allActiveProducts,
