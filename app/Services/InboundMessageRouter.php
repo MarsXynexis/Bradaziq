@@ -124,6 +124,12 @@ class InboundMessageRouter
 
             RunFulfillmentAgent::dispatch($activeOrder->id, AgentTrigger::BUYER_REPLY, $text);
 
+            $this->whatsapp->sendText(
+                $buyer,
+                "Pesan Anda untuk pesanan {$activeOrder->order_code} sudah kami terima dan sedang diproses. Mohon tunggu sebentar.",
+                $activeOrder,
+            );
+
             return [
                 'duplicate' => false,
                 'message' => $message,
@@ -230,6 +236,14 @@ class InboundMessageRouter
         ]);
 
         RunFulfillmentAgent::dispatch($newOrder->id, AgentTrigger::NEW_ORDER);
+
+        if ($buyer instanceof Buyer) {
+            $this->whatsapp->sendText(
+                $buyer,
+                "Pesanan {$newOrder->order_code} sudah kami terima dan sedang diproses. Mohon tunggu sebentar untuk rincian konfirmasinya.",
+                $newOrder,
+            );
+        }
 
         return [
             'duplicate' => false,

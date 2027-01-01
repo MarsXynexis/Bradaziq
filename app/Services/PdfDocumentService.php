@@ -28,6 +28,40 @@ class PdfDocumentService
         return $path;
     }
 
+    public function receiptNumber(Invoice $invoice): string
+    {
+        $suffix = str_starts_with($invoice->invoice_no, 'INV-')
+            ? substr($invoice->invoice_no, 4)
+            : $invoice->invoice_no;
+
+        return "KWT-{$suffix}";
+    }
+
+    public function receiptPath(Invoice $invoice): string
+    {
+        return "documents/receipts/{$this->receiptNumber($invoice)}.pdf";
+    }
+
+    public function generateReceiptPdf(Invoice $invoice): string
+    {
+        $invoice->loadMissing('salesOrder.buyer', 'salesOrder.items.product', 'payments');
+
+        $receiptNo = $this->receiptNumber($invoice);
+        $path = $this->receiptPath($invoice);
+        $payment = $invoice->payments->sortByDesc('id')->first();
+
+        $content = Pdf::loadView('pdf.receipt', [
+            'invoice' => $invoice,
+            'order' => $invoice->salesOrder,
+            'receiptNo' => $receiptNo,
+            'payment' => $payment,
+        ])->setPaper('a4')->output();
+
+        Storage::disk('local')->put($path, $content);
+
+        return $path;
+    }
+
     public function generateDeliveryOrderPdf(DeliveryOrder $deliveryOrder): string
     {
         $deliveryOrder->loadMissing('salesOrder.buyer', 'salesOrder.invoice', 'salesOrder.items.product');
@@ -50,6 +84,15 @@ class PdfDocumentService
     {
         return URL::temporarySignedRoute(
             'documents.invoice',
+            now()->addDays(7),
+            ['invoice' => $invoice->id],
+        );
+    }
+
+    public function signedReceiptUrl(Invoice $invoice): string
+    {
+        return URL::temporarySignedRoute(
+            'documents.receipt',
             now()->addDays(7),
             ['invoice' => $invoice->id],
         );

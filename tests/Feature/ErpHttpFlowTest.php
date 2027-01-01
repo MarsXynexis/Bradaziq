@@ -2,6 +2,8 @@
 
 use App\Enums\AgentTrigger;
 use App\Enums\BuyerChannel;
+use App\Enums\MessageChannel;
+use App\Enums\MessageDirection;
 use App\Enums\OrderSource;
 use App\Enums\OrderStatus;
 use App\Jobs\RunFulfillmentAgent;
@@ -22,7 +24,9 @@ use App\Models\User;
 use App\Models\WaMessage;
 use App\Services\Agent\FulfillmentAgentOrchestrator;
 use App\Services\FulfillmentService;
+use App\Services\InboundMessageRouter;
 use App\Services\InventoryService;
+use App\Services\PdfDocumentService;
 use App\Services\WhatsAppService;
 use Database\Seeders\DemoDataSeeder;
 use Illuminate\Http\UploadedFile;
@@ -838,4 +842,120 @@ test('baileys webhook accepts explicit button_payload from native reply button c
         ->and($order->fresh()->buyer_decision?->value)->toBe('CONFIRM')
         ->and($order->fresh()->buyer_decision_source?->value)->toBe('BUTTON');
     Bus::assertNotDispatched(RunFulfillmentAgent::class);
+});
+
+test('inbound message router sends immediate processing ack when order or buyer reply is queued', function () {
+    Bus::fake([RunFulfillmentAgent::class]);
+    $buyer = Buyer::query()->where('store_name', 'Toko Sumber Rejeki')->firstOrFail();
+    $router = app(InboundMessageRouter::class);
+
+    $newResult = $router->handleInbound($buyer->phone, 'Pesan 10 indomie goreng', null, MessageChannel::SIMULATOR, 'WA-ACK-001');
+    expect($newResult['action'])->toBe('DISPATCHED_NEW_ORDER_AGENT');
+
+    $ack = WaMessage::query()
+        ->where('sales_order_id', $newResult['order']->id)
+        ->where('direction', MessageDirection::OUT)
+        ->latest('id')
+        ->firstOrFail();
+    expect($ack->body)->toContain('sedang diproses');
+
+    $newResult['order']->update(['status' => OrderStatus::AWAITING_BUYER]);
+    $replyResult = $router->handleInbound($buyer->phone, 'tambah 5 dus lagi', null, MessageChannel::SIMULATOR, 'WA-ACK-002');
+    expect($replyResult['action'])->toBe('DISPATCHED_BUYER_REPLY_AGENT');
+
+    $replyAck = WaMessage::query()
+        ->where('sales_order_id', $newResult['order']->id)
+        ->where('direction', MessageDirection::OUT)
+        ->latest('id')
+        ->firstOrFail();
+    expect($replyAck->id)->not->toBe($ack->id)
+        ->and($replyAck->body)->toContain('sedang diproses');
+});
+
+test('settled payment sends only receipt PDF and shipping status follow-up without delivery order', function () {
+    config()->set('services.wa_provider', 'baileys');
+    config()->set('services.baileys.url', 'http://wa-gateway:3001');
+    config()->set('services.baileys.secret', 'test-baileys-secret');
+
+    $manager = User::query()->where('email', 'manager@bradaziq.test')->firstOrFail();
+    $buyer = Buyer::query()->where('store_name', 'Toko Sumber Rejeki')->firstOrFail();
+    $buyer->channel = BuyerChannel::WHATSAPP;
+    $buyer->save();
+    $indomie = Product::query()->where('sku', 'IND-GRG-40')->firstOrFail();
+
+    $order = SalesOrder::create([
+        'order_code' => 'SO-KWT-0001',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::WA_WEBHOOK,
+        'status' => OrderStatus::AWAITING_PAYMENT,
+        'revision' => 1,
+        'total_amount' => 1160000,
+    ]);
+    SalesOrderItem::create([
+        'sales_order_id' => $order->id,
+        'product_id' => $indomie->id,
+        'raw_name' => $indomie->name,
+        'requested_qty' => 10,
+        'fulfillable_qty' => 10,
+        'approved_qty' => 10,
+        'backorder_qty' => 0,
+        'unit_price' => 116000,
+        'subtotal' => 1160000,
+    ]);
+    app(InventoryService::class)->createSoftReservations($order->fresh());
+    app(InventoryService::class)->promoteSoftToHardReservations($order->fresh());
+
+    $invoice = Invoice::create([
+        'sales_order_id' => $order->id,
+        'invoice_no' => 'INV-KWT-0001',
+        'amount' => 1160000,
+        'status' => 'UNPAID',
+        'expires_at' => now()->addHours(24),
+    ]);
+
+    Http::fake([
+        'http://wa-gateway:3001/send' => Http::sequence()
+            ->push(['ok' => true, 'id' => 'BAE-DOC-1', 'mode' => 'document'], 200)
+            ->push(['ok' => true, 'id' => 'BAE-TXT-2', 'mode' => 'text'], 200),
+    ]);
+
+    $paidOrder = app(FulfillmentService::class)->simulateDemoPayment($order, $manager);
+
+    $pdf = app(PdfDocumentService::class);
+    $receiptNo = $pdf->receiptNumber($invoice->fresh());
+    $receiptPath = $pdf->receiptPath($invoice->fresh());
+    expect($paidOrder->status)->toBe(OrderStatus::PAID)
+        ->and(Storage::disk('local')->exists($receiptPath))->toBeTrue();
+
+    // Signed URL downloads receipt PDF; unsigned returns 403.
+    $this->get($pdf->signedReceiptUrl($invoice->fresh()))
+        ->assertOk()
+        ->assertHeader('content-type', 'application/pdf');
+    $this->get(route('documents.receipt', $invoice->fresh()))->assertForbidden();
+
+    $outMessages = WaMessage::query()
+        ->where('sales_order_id', $order->id)
+        ->where('direction', MessageDirection::OUT)
+        ->orderBy('id')
+        ->get();
+
+    expect($outMessages)->toHaveCount(2)
+        ->and($outMessages[0]->body)->toContain('No. Kwitansi: '.$receiptNo)
+        ->and($outMessages[0]->body)->toContain('Unduh Kwitansi:')
+        ->and($outMessages[0]->body)->not->toContain('Surat Jalan')
+        ->and($outMessages[0]->body)->not->toContain('No. DO')
+        ->and($outMessages[1]->body)->toBe('Mohon menunggu konfirmasi selanjutnya untuk status pengiriman');
+
+    $recorded = Http::recorded();
+    expect($recorded)->toHaveCount(2);
+
+    $firstPayload = $recorded[0][0]->data();
+    expect($firstPayload['document']['mimetype'])->toBe('application/pdf')
+        ->and($firstPayload['document']['filename'])->toBe("{$receiptNo}.pdf")
+        ->and((string) $firstPayload['document']['base64'])->not->toBe('')
+        ->and((string) $firstPayload['text'])->not->toContain('Surat Jalan');
+
+    $secondPayload = $recorded[1][0]->data();
+    expect($secondPayload)->not->toHaveKey('document')
+        ->and($secondPayload['text'])->toBe('Mohon menunggu konfirmasi selanjutnya untuk status pengiriman');
 });

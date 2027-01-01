@@ -23,6 +23,7 @@ Route::prefix('webhooks')->name('webhooks.')->group(function () {
 
 Route::middleware('signed')->prefix('documents')->name('documents.')->group(function () {
     Route::get('invoices/{invoice}', [DocumentDownloadController::class, 'invoice'])->name('invoice');
+    Route::get('receipts/{invoice}', [DocumentDownloadController::class, 'receipt'])->name('receipt');
     Route::get('delivery-orders/{deliveryOrder}', [DocumentDownloadController::class, 'deliveryOrder'])->name('delivery-order');
 });
 

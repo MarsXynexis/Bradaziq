@@ -107,6 +107,7 @@ type Props = {
             status: string;
             payment_url: string | null;
             pdf_url: string | null;
+            receipt_url?: string | null;
             expires_at: string | null;
             paid_at: string | null;
         } | null;
@@ -429,6 +430,26 @@ export default function OrderShow({
                                     aria-hidden="true"
                                 />
                                 Lihat PDF Invoice
+                            </Button>
+                        )}
+                        {order.invoice?.receipt_url && (
+                            <Button
+                                asChild
+                                variant="outline"
+                                size="sm"
+                                className="h-9 rounded-[8px] text-xs font-medium"
+                            >
+                                <a
+                                    href={order.invoice.receipt_url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                >
+                                    <Download
+                                        className="size-3.5"
+                                        aria-hidden="true"
+                                    />
+                                    Kwitansi (PDF)
+                                </a>
                             </Button>
                         )}
                         {order.delivery_order?.pdf_url && (

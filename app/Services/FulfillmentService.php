@@ -575,7 +575,6 @@ class FulfillmentService
 
         $startPdf = hrtime(true);
         $this->pdf->generateDeliveryOrderPdf($deliveryOrder);
-        $doUrl = $this->pdf->signedDeliveryOrderUrl($deliveryOrder);
         $this->steps->record(
             $order,
             AgentStepKind::SYSTEM_ACTION,
@@ -588,27 +587,63 @@ class FulfillmentService
             actor: $actor,
         );
 
-        $order->loadMissing('buyer');
-        if ($order->buyer !== null) {
-            $body = "Pembayaran diterima{$demoTag} untuk pesanan {$order->order_code}.\nNo. DO: {$deliveryOrder->do_no}\nUnduh Surat Jalan: {$doUrl}";
-            $message = $this->whatsapp->sendText(
-                $order->buyer,
-                $body,
-                $order,
-                'payment_received',
-                [$order->order_code, $deliveryOrder->do_no, $doUrl],
-            );
+        $order->loadMissing('buyer', 'invoice');
+        $paidInvoice = $order->invoice;
+
+        if ($paidInvoice instanceof Invoice) {
+            $startReceipt = hrtime(true);
+            $paidInvoice->loadMissing('payments');
+            $receiptPath = $this->pdf->generateReceiptPdf($paidInvoice);
+            $receiptNo = $this->pdf->receiptNumber($paidInvoice);
+            $receiptUrl = $this->pdf->signedReceiptUrl($paidInvoice);
 
             $this->steps->record(
                 $order,
                 AgentStepKind::SYSTEM_ACTION,
                 AgentStepStatus::SUCCESS,
-                toolName: 'send_whatsapp_message',
+                toolName: 'generate_receipt_pdf',
                 toolTier: ToolTier::EXECUTE,
-                outputSummary: "Notifikasi lunas & DO dikirim ({$message->status->value}).",
-                outputJson: ['wa_message_id' => $message->id, 'status' => $message->status->value],
+                outputSummary: "Kwitansi {$receiptNo} diterbitkan.",
+                outputJson: ['receipt_no' => $receiptNo, 'pdf_path' => $receiptPath],
+                durationMs: (int) ((hrtime(true) - $startReceipt) / 1_000_000),
                 actor: $actor,
             );
+
+            if ($order->buyer !== null) {
+                $formattedTotal = number_format($paidInvoice->amount, 0, ',', '.');
+                $receiptBody = "Pembayaran diterima{$demoTag} untuk pesanan {$order->order_code}.\nNo. Kwitansi: {$receiptNo}\nTotal Dibayar: Rp{$formattedTotal}\nUnduh Kwitansi: {$receiptUrl}";
+                $receiptMessage = $this->whatsapp->sendDocument(
+                    $order->buyer,
+                    $receiptBody,
+                    $receiptPath,
+                    "{$receiptNo}.pdf",
+                    $receiptUrl,
+                    $order,
+                    'payment_received',
+                    [$order->order_code, $receiptNo, $receiptUrl],
+                );
+
+                $shippingNotice = $this->whatsapp->sendText(
+                    $order->buyer,
+                    'Mohon menunggu konfirmasi selanjutnya untuk status pengiriman',
+                    $order,
+                );
+
+                $this->steps->record(
+                    $order,
+                    AgentStepKind::SYSTEM_ACTION,
+                    AgentStepStatus::SUCCESS,
+                    toolName: 'send_whatsapp_message',
+                    toolTier: ToolTier::EXECUTE,
+                    outputSummary: "Kwitansi {$receiptNo} & info menunggu status pengiriman dikirim ({$receiptMessage->status->value}).",
+                    outputJson: [
+                        'wa_message_id' => $receiptMessage->id,
+                        'status' => $receiptMessage->status->value,
+                        'shipping_notice_message_id' => $shippingNotice->id,
+                    ],
+                    actor: $actor,
+                );
+            }
         }
 
         return $order->load('items.product', 'invoice', 'deliveryOrder', 'buyer');

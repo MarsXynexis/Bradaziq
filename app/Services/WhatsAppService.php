@@ -12,6 +12,7 @@ use App\Models\SalesOrder;
 use App\Models\WaMessage;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 class WhatsAppService
@@ -249,6 +250,61 @@ class WhatsAppService
         }
 
         return $this->dispatchMeta($buyer, $order, MessageType::TEMPLATE, $previewBody, $metaPayload);
+    }
+
+    /**
+     * @param  array<int, string>  $templateParams
+     */
+    public function sendDocument(
+        Buyer $buyer,
+        string $caption,
+        string $localPath,
+        string $filename,
+        string $documentUrl,
+        ?SalesOrder $order = null,
+        ?string $templateFallback = null,
+        array $templateParams = [],
+        string $mimetype = 'application/pdf',
+    ): WaMessage {
+        $metaInfo = [
+            'document_url' => $documentUrl,
+            'filename' => $filename,
+            'mimetype' => $mimetype,
+        ];
+
+        if ($buyer->channel === BuyerChannel::SIMULATOR) {
+            return $this->storeSimulatorMessage($buyer, $order, MessageType::DOCUMENT, $caption, $metaInfo);
+        }
+
+        if ($this->isBaileys()) {
+            $httpBody = [
+                'to' => ltrim($buyer->phone, '+'),
+                'text' => $caption,
+                'fallback_text' => $caption,
+            ];
+
+            if (Storage::disk('local')->exists($localPath)) {
+                $bytes = Storage::disk('local')->get($localPath);
+                if (is_string($bytes) && $bytes !== '') {
+                    $httpBody['document'] = [
+                        'base64' => base64_encode($bytes),
+                        'mimetype' => $mimetype,
+                        'filename' => $filename,
+                    ];
+                }
+            }
+
+            return $this->dispatchBaileys(
+                $buyer,
+                $order,
+                MessageType::DOCUMENT,
+                $caption,
+                array_merge(['to' => ltrim($buyer->phone, '+'), 'text' => $caption], $metaInfo),
+                $httpBody,
+            );
+        }
+
+        return $this->sendText($buyer, $caption, $order, $templateFallback, $templateParams);
     }
 
     /**

@@ -299,6 +299,23 @@ const server = http.createServer(async (req, res) => {
             const footer = String(body.footer || '').trim();
             const fallbackText =
                 String(body.fallback_text || '').trim() || text;
+            const doc =
+                body.document &&
+                typeof body.document === 'object' &&
+                typeof body.document.base64 === 'string' &&
+                body.document.base64.trim() !== ''
+                    ? {
+                          base64: body.document.base64.trim(),
+                          mimetype:
+                              String(
+                                  body.document.mimetype || 'application/pdf',
+                              ).trim() || 'application/pdf',
+                          filename:
+                              String(
+                                  body.document.filename || 'document.pdf',
+                              ).trim() || 'document.pdf',
+                      }
+                    : null;
 
             if (!digits || !text) {
                 res.writeHead(422);
@@ -315,7 +332,24 @@ const server = http.createServer(async (req, res) => {
             let sent = null;
             let mode = 'text';
 
-            if (buttons.length > 0) {
+            if (doc) {
+                try {
+                    sent = await sock.sendMessage(jid, {
+                        document: Buffer.from(doc.base64, 'base64'),
+                        mimetype: doc.mimetype,
+                        fileName: doc.filename,
+                        caption: text,
+                    });
+                    mode = 'document';
+                } catch (docErr) {
+                    console.warn(
+                        '[Laravel -> OUT] Gagal kirim dokumen, fallback ke teks:',
+                        docErr?.message || docErr,
+                    );
+                    sent = await sock.sendMessage(jid, { text: fallbackText });
+                    mode = 'text_fallback';
+                }
+            } else if (buttons.length > 0) {
                 try {
                     sent = await sock.sendMessage(jid, {
                         replyButtons: {

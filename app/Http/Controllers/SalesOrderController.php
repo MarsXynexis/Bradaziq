@@ -7,6 +7,7 @@ use App\Enums\AnomalyFlag;
 use App\Enums\BuyerChannel;
 use App\Enums\BuyerDecision;
 use App\Enums\BuyerDecisionSource;
+use App\Enums\InvoiceStatus;
 use App\Enums\MessageStatus;
 use App\Enums\OrderSource;
 use App\Enums\OrderStatus;
@@ -285,6 +286,7 @@ class SalesOrderController extends Controller
                     'status' => $invoice->status->value,
                     'payment_url' => $invoice->payment_url,
                     'pdf_url' => $invoice->pdf_path !== null ? $pdf->signedInvoiceUrl($invoice) : null,
+                    'receipt_url' => $invoice->status === InvoiceStatus::PAID ? $pdf->signedReceiptUrl($invoice) : null,
                     'expires_at' => $invoice->expires_at?->toIso8601String(),
                     'paid_at' => $invoice->paid_at?->toIso8601String(),
                 ] : null,
