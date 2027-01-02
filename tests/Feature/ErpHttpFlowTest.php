@@ -873,7 +873,7 @@ test('inbound message router sends immediate processing ack when order or buyer 
         ->and($replyAck->body)->toContain('sedang diproses');
 });
 
-test('settled payment sends only receipt PDF and shipping status follow-up without delivery order', function () {
+test('settled payment sends single receipt PDF with shipping notice and URL only in fallback', function () {
     config()->set('services.wa_provider', 'baileys');
     config()->set('services.baileys.url', 'http://wa-gateway:3001');
     config()->set('services.baileys.secret', 'test-baileys-secret');
@@ -916,8 +916,7 @@ test('settled payment sends only receipt PDF and shipping status follow-up witho
 
     Http::fake([
         'http://wa-gateway:3001/send' => Http::sequence()
-            ->push(['ok' => true, 'id' => 'BAE-DOC-1', 'mode' => 'document'], 200)
-            ->push(['ok' => true, 'id' => 'BAE-TXT-2', 'mode' => 'text'], 200),
+            ->push(['ok' => true, 'id' => 'BAE-DOC-1', 'mode' => 'document'], 200),
     ]);
 
     $paidOrder = app(FulfillmentService::class)->simulateDemoPayment($order, $manager);
@@ -940,25 +939,105 @@ test('settled payment sends only receipt PDF and shipping status follow-up witho
         ->orderBy('id')
         ->get();
 
-    expect($outMessages)->toHaveCount(2)
-        ->and($outMessages[0]->body)->toContain('No. Kwitansi: '.$receiptNo)
-        ->and($outMessages[0]->body)->toContain('Unduh Kwitansi:')
+    expect($outMessages)->toHaveCount(1)
+        ->and($outMessages[0]->body)->toContain('*PEMBAYARAN DITERIMA [DEMO]*')
+        ->and($outMessages[0]->body)->toContain("No. Kwitansi: *{$receiptNo}*")
+        ->and($outMessages[0]->body)->toContain('status pengiriman pesanan Anda')
+        ->and($outMessages[0]->body)->not->toContain('http')
         ->and($outMessages[0]->body)->not->toContain('Surat Jalan')
-        ->and($outMessages[0]->body)->not->toContain('No. DO')
-        ->and($outMessages[1]->body)->toBe('Mohon menunggu konfirmasi selanjutnya untuk status pengiriman');
+        ->and($outMessages[0]->body)->not->toContain('No. DO');
 
     $recorded = Http::recorded();
-    expect($recorded)->toHaveCount(2);
+    expect($recorded)->toHaveCount(1);
 
     $firstPayload = $recorded[0][0]->data();
     expect($firstPayload['document']['mimetype'])->toBe('application/pdf')
         ->and($firstPayload['document']['filename'])->toBe("{$receiptNo}.pdf")
         ->and((string) $firstPayload['document']['base64'])->not->toBe('')
-        ->and((string) $firstPayload['text'])->not->toContain('Surat Jalan');
+        ->and((string) $firstPayload['text'])->not->toContain('http')
+        ->and((string) $firstPayload['fallback_text'])->toContain('Unduh Kwitansi PDF:')
+        ->and((string) $firstPayload['fallback_text'])->toContain('/documents/receipts/');
+});
 
-    $secondPayload = $recorded[1][0]->data();
-    expect($secondPayload)->not->toHaveKey('document')
-        ->and($secondPayload['text'])->toBe('Mohon menunggu konfirmasi selanjutnya untuk status pengiriman');
+test('approved order sends invoice PDF attachment followed by separate payment link message', function () {
+    config()->set('services.wa_provider', 'baileys');
+    config()->set('services.baileys.url', 'http://wa-gateway:3001');
+    config()->set('services.baileys.secret', 'test-baileys-secret');
+    config()->set('services.midtrans.server_key', 'SB-Mid-server-test-key');
+    config()->set('services.midtrans.is_production', false);
+
+    $manager = User::query()->where('email', 'manager@bradaziq.test')->firstOrFail();
+    $buyer = Buyer::query()->where('store_name', 'Toko Sumber Rejeki')->firstOrFail();
+    $buyer->channel = BuyerChannel::WHATSAPP;
+    $buyer->save();
+    $indomie = Product::query()->where('sku', 'IND-GRG-40')->firstOrFail();
+
+    $order = SalesOrder::create([
+        'order_code' => 'SO-INV-PDF-0001',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::WA_WEBHOOK,
+        'status' => OrderStatus::PENDING_APPROVAL,
+        'revision' => 1,
+        'total_amount' => 1160000,
+    ]);
+    SalesOrderItem::create([
+        'sales_order_id' => $order->id,
+        'product_id' => $indomie->id,
+        'raw_name' => $indomie->name,
+        'requested_qty' => 10,
+        'fulfillable_qty' => 10,
+        'backorder_qty' => 0,
+        'unit_price' => 116000,
+        'subtotal' => 1160000,
+    ]);
+    app(InventoryService::class)->createSoftReservations($order->fresh());
+
+    Http::fake([
+        'https://app.sandbox.midtrans.com/snap/v1/transactions' => Http::response([
+            'token' => 'snap-token-123',
+            'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v4/redirection/test-link',
+        ], 201),
+        'http://wa-gateway:3001/send' => Http::sequence()
+            ->push(['ok' => true, 'id' => 'BAE-INV-DOC', 'mode' => 'document'], 200)
+            ->push(['ok' => true, 'id' => 'BAE-PAY-TXT', 'mode' => 'text'], 200),
+    ]);
+
+    $approved = app(FulfillmentService::class)->approveOrder($order, $manager);
+    $invoiceNo = $approved->invoice->invoice_no;
+
+    $outMessages = WaMessage::query()
+        ->where('sales_order_id', $order->id)
+        ->where('direction', MessageDirection::OUT)
+        ->orderBy('id')
+        ->get();
+
+    expect($outMessages)->toHaveCount(2)
+        ->and($outMessages[0]->type->value)->toBe('DOCUMENT')
+        ->and($outMessages[0]->body)->toContain('*PESANAN DISETUJUI*')
+        ->and($outMessages[0]->body)->toContain("No. Invoice: *{$invoiceNo}*")
+        ->and($outMessages[0]->body)->not->toContain('http')
+        ->and($outMessages[1]->type->value)->toBe('TEXT')
+        ->and($outMessages[1]->body)->toContain('*TAUTAN PEMBAYARAN*')
+        ->and($outMessages[1]->body)->toContain('https://app.sandbox.midtrans.com/snap/v4/redirection/test-link');
+
+    $waCalls = collect(Http::recorded())
+        ->filter(fn (array $pair): bool => $pair[0]->url() === 'http://wa-gateway:3001/send')
+        ->values();
+
+    expect($waCalls)->toHaveCount(2);
+
+    $docPayload = $waCalls[0][0]->data();
+    expect($docPayload['document']['mimetype'])->toBe('application/pdf')
+        ->and($docPayload['document']['filename'])->toBe("{$invoiceNo}.pdf")
+        ->and((string) $docPayload['document']['base64'])->not->toBe('')
+        ->and((string) $docPayload['text'])->not->toContain('http')
+        ->and((string) $docPayload['fallback_text'])->toContain('Unduh Invoice PDF:')
+        ->and((string) $docPayload['fallback_text'])->toContain('/documents/invoices/');
+
+    $payPayload = $waCalls[1][0]->data();
+    expect($payPayload)->not->toHaveKey('document')
+        ->and((string) $payPayload['text'])->toContain('*TAUTAN PEMBAYARAN*')
+        ->and((string) $payPayload['text'])->toContain('https://app.sandbox.midtrans.com/snap/v4/redirection/test-link');
 });
 
 test('admin can cancel NEEDS_REVIEW order, release soft reservations, log audit, and notify buyer without leaking reason', function () {

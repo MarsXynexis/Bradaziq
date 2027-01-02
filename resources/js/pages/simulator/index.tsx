@@ -3,6 +3,7 @@ import { Clock, Paperclip, Search, Send } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { AgentLogPanel } from '@/components/erp/agent-log-panel';
 import { InputPoModal } from '@/components/erp/input-po-modal';
+import { WaMessageContent } from '@/components/erp/wa-message-content';
 import {
     AnomalyFlagBadge,
     ChannelBadge,
@@ -334,7 +335,9 @@ export default function SimulatorIndex({
                                                                 )}
                                                             </span>
                                                         </div>
-                                                        <p>{msg.body}</p>
+                                                        <WaMessageContent
+                                                            message={msg}
+                                                        />
                                                         {buttons.length > 0 && (
                                                             <div className="mt-3 flex flex-wrap gap-2 border-t border-border pt-2.5">
                                                                 {buttons.map(

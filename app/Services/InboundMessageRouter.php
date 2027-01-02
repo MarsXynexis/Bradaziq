@@ -26,6 +26,7 @@ class InboundMessageRouter
         private InboundIntentClassifier $classifier,
         private AvailabilityInquiryService $availability,
         private WhatsAppService $whatsapp,
+        private WhatsAppMessageFormatter $formatter,
     ) {}
 
     /**
@@ -126,7 +127,7 @@ class InboundMessageRouter
 
             $this->whatsapp->sendText(
                 $buyer,
-                "Pesan Anda untuk pesanan {$activeOrder->order_code} sudah kami terima dan sedang diproses. Mohon tunggu sebentar.",
+                $this->formatter->buyerReplyReceived($activeOrder),
                 $activeOrder,
             );
 
@@ -240,7 +241,7 @@ class InboundMessageRouter
         if ($buyer instanceof Buyer) {
             $this->whatsapp->sendText(
                 $buyer,
-                "Pesanan {$newOrder->order_code} sudah kami terima dan sedang diproses. Mohon tunggu sebentar untuk rincian konfirmasinya.",
+                $this->formatter->orderReceived($newOrder),
                 $newOrder,
             );
         }

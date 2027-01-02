@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { Fragment, useEffect, useState } from 'react';
 import { AgentLogPanel } from '@/components/erp/agent-log-panel';
+import { WaMessageContent } from '@/components/erp/wa-message-content';
 import {
     AnomalyFlagBadge,
     OrderStatusBadge,
@@ -747,11 +748,11 @@ export default function OrderShow({
                                                                                 )}
                                                                             </span>
                                                                         </div>
-                                                                        <p>
-                                                                            {
-                                                                                msg.body
+                                                                        <WaMessageContent
+                                                                            message={
+                                                                                msg
                                                                             }
-                                                                        </p>
+                                                                        />
                                                                         {buttons.length >
                                                                             0 && (
                                                                             <div className="mt-3 flex flex-wrap gap-2 border-t border-[#C7D2FE]/70 pt-2.5 dark:border-indigo-800">

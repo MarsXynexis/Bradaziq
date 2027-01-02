@@ -28,6 +28,7 @@ class OrderDecisionService
         private PricingService $pricing,
         private ProductMatcherService $matcher,
         private WhatsAppService $whatsapp,
+        private WhatsAppMessageFormatter $formatter,
         private AuditService $audit,
         private AgentStepRecorder $steps,
     ) {}
@@ -377,14 +378,7 @@ class OrderDecisionService
 
         $lockedOrder->loadMissing('buyer');
         if ($lockedOrder->buyer !== null) {
-            $reply = match ($lockedOrder->status) {
-                OrderStatus::PENDING_APPROVAL => $childBackorder instanceof SalesOrder
-                    ? "Terima kasih. Pesanan {$lockedOrder->order_code} diteruskan untuk verifikasi Manajer. Sisa stok dicatat sebagai backorder {$childBackorder->order_code} dengan harga terkunci."
-                    : "Terima kasih. Konfirmasi pesanan {$lockedOrder->order_code} diterima dan sedang menunggu verifikasi Manajer.",
-                OrderStatus::WAITING_STOCK => "Terima kasih. Pesanan {$lockedOrder->order_code} dicatat dalam antrean tunggu stok dengan harga terkunci.",
-                OrderStatus::CANCELLED => "Pesanan {$lockedOrder->order_code} telah dibatalkan. Reservasi stok telah dilepas.",
-                default => "Pembaruan pesanan {$lockedOrder->order_code} telah dicatat.",
-            };
+            $reply = $this->formatter->buyerDecisionReply($lockedOrder, $childBackorder);
 
             $this->whatsapp->sendText($lockedOrder->buyer, $reply, $lockedOrder);
         }
@@ -595,7 +589,7 @@ class OrderDecisionService
             if ($lockedOrder->buyer !== null) {
                 $this->whatsapp->sendText(
                     $lockedOrder->buyer,
-                    "Pesanan {$lockedOrder->order_code} telah dibatalkan. Reservasi stok telah dilepas. Silakan hubungi kami jika ingin memesan produk lain.",
+                    $this->formatter->orderCancelled($lockedOrder),
                     $lockedOrder,
                 );
             }
