@@ -6,6 +6,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DemoSettingsController;
 use App\Http\Controllers\DocumentDownloadController;
 use App\Http\Controllers\InventoryController;
+use App\Http\Controllers\PaymentReturnController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\SalesOrderController;
 use App\Http\Controllers\SimulatorController;
@@ -13,6 +14,9 @@ use App\Http\Controllers\WebhookController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
+Route::get('payment/finish', PaymentReturnController::class)
+    ->middleware('throttle:20,1')
+    ->name('payment.finish');
 
 Route::prefix('webhooks')->name('webhooks.')->group(function () {
     Route::get('whatsapp', [WebhookController::class, 'verifyWhatsApp'])->name('whatsapp.verify');

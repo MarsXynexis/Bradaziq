@@ -26,6 +26,7 @@ use App\Services\Agent\FulfillmentAgentOrchestrator;
 use App\Services\FulfillmentService;
 use App\Services\InboundMessageRouter;
 use App\Services\InventoryService;
+use App\Services\MidtransService;
 use App\Services\PdfDocumentService;
 use App\Services\WhatsAppService;
 use Database\Seeders\DemoDataSeeder;
@@ -1071,4 +1072,140 @@ test('pre-approval cancel works on AGENT_FAILED with null buyer and rejects PEND
         ->assertRedirect()
         ->assertSessionHas('error');
     expect($paid->fresh()->status)->toBe(OrderStatus::PAID);
+});
+
+test('midtrans createSnapTransaction sends callbacks.finish pointing to payment.finish', function () {
+    Http::fake([
+        'https://app.sandbox.midtrans.com/snap/v1/transactions' => Http::response([
+            'token' => 'snap-cb-token',
+            'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v4/redirection/snap-cb-token',
+        ], 201),
+    ]);
+
+    $buyer = Buyer::query()->firstOrFail();
+    $indomie = Product::query()->where('sku', 'IND-GRG-40')->firstOrFail();
+    $order = SalesOrder::create([
+        'order_code' => 'SO-MID-CB-01',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::WA_WEBHOOK,
+        'status' => OrderStatus::AWAITING_PAYMENT,
+        'revision' => 1,
+        'total_amount' => 236000,
+    ]);
+    SalesOrderItem::create([
+        'sales_order_id' => $order->id,
+        'product_id' => $indomie->id,
+        'raw_name' => $indomie->name,
+        'requested_qty' => 2,
+        'fulfillable_qty' => 2,
+        'approved_qty' => 2,
+        'backorder_qty' => 0,
+        'unit_price' => 118000,
+        'subtotal' => 236000,
+    ]);
+    $invoice = Invoice::create([
+        'sales_order_id' => $order->id,
+        'invoice_no' => 'INV-MID-CB-01',
+        'amount' => 236000,
+        'status' => 'UNPAID',
+        'expires_at' => now()->addHours(24),
+    ]);
+
+    app(MidtransService::class)->createSnapTransaction($invoice, $order);
+
+    Http::assertSent(function ($request): bool {
+        $data = $request->data();
+
+        return $request->url() === 'https://app.sandbox.midtrans.com/snap/v1/transactions'
+            && ($data['callbacks']['finish'] ?? null) === route('payment.finish');
+    });
+});
+
+test('public payment finish page verifies status server-to-server, resists forged params, and hides PII', function () {
+    $buyer = Buyer::query()->where('store_name', 'Toko Sumber Rejeki')->firstOrFail();
+    $indomie = Product::query()->where('sku', 'IND-GRG-40')->firstOrFail();
+
+    $order = SalesOrder::create([
+        'order_code' => 'SO-FIN-0001',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::WA_WEBHOOK,
+        'status' => OrderStatus::AWAITING_PAYMENT,
+        'revision' => 1,
+        'total_amount' => 1160000,
+    ]);
+    SalesOrderItem::create([
+        'sales_order_id' => $order->id,
+        'product_id' => $indomie->id,
+        'raw_name' => $indomie->name,
+        'requested_qty' => 10,
+        'fulfillable_qty' => 10,
+        'approved_qty' => 10,
+        'backorder_qty' => 0,
+        'unit_price' => 116000,
+        'subtotal' => 1160000,
+    ]);
+    app(InventoryService::class)->createSoftReservations($order->fresh());
+    app(InventoryService::class)->promoteSoftToHardReservations($order->fresh());
+
+    $invoice = Invoice::create([
+        'sales_order_id' => $order->id,
+        'invoice_no' => 'INV-FIN-0001',
+        'amount' => 1160000,
+        'status' => 'UNPAID',
+        'expires_at' => now()->addHours(24),
+    ]);
+
+    Http::fake([
+        'https://api.sandbox.midtrans.com/v2/INV-FIN-0001/status' => Http::sequence()
+            ->push([
+                'transaction_id' => 'MID-FIN-PEND-01',
+                'order_id' => 'INV-FIN-0001',
+                'currency' => 'IDR',
+                'gross_amount' => '1160000.00',
+                'transaction_status' => 'pending',
+            ], 200)
+            ->push([
+                'transaction_id' => 'MID-FIN-PAID-01',
+                'order_id' => 'INV-FIN-0001',
+                'payment_type' => 'qris',
+                'currency' => 'IDR',
+                'gross_amount' => '1160000.00',
+                'transaction_status' => 'settlement',
+            ], 200),
+    ]);
+
+    // Forged settlement query param while Midtrans says pending must NOT mark paid.
+    $this->get('/payment/finish?order_id=INV-FIN-0001&transaction_status=settlement')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('payment/finish')
+            ->where('state', 'pending')
+            ->where('invoiceNo', 'INV-FIN-0001')
+            ->where('isAuthenticated', false)
+            ->missing('buyer')
+            ->missing('order'))
+        ->assertDontSee('Toko Sumber Rejeki')
+        ->assertDontSee($buyer->phone);
+    expect($invoice->fresh()->status->value)->toBe('UNPAID');
+
+    // Once Midtrans confirms settlement server-to-server, invoice settles and renders paid.
+    $this->get('/payment/finish?order_id=INV-FIN-0001&transaction_status=settlement')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('payment/finish')
+            ->where('state', 'paid')
+            ->where('invoiceNo', 'INV-FIN-0001')
+            ->where('isAuthenticated', false))
+        ->assertDontSee('Toko Sumber Rejeki')
+        ->assertDontSee($buyer->phone);
+    expect($invoice->fresh()->status->value)->toBe('PAID')
+        ->and($order->fresh()->status)->toBe(OrderStatus::PAID);
+
+    // No params returns unknown cleanly.
+    $this->get('/payment/finish')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('payment/finish')
+            ->where('state', 'unknown')
+            ->where('invoiceNo', null));
 });
