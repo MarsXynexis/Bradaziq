@@ -52,12 +52,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('goods-receipts', [InventoryController::class, 'storeGoodsReceipt'])->name('goods-receipts.store');
     Route::post('inventory/products/{product}/adjust', [InventoryController::class, 'adjustStock'])->name('inventory.adjust');
 
-    Route::resource('products', ProductController::class)->except(['show', 'destroy']);
+    Route::resource('products', ProductController::class)->except(['show']);
 
     Route::get('buyers', [BuyerController::class, 'index'])->name('buyers.index');
     Route::post('buyers', [BuyerController::class, 'store'])->name('buyers.store');
     Route::get('buyers/{buyer}', [BuyerController::class, 'show'])->name('buyers.show');
     Route::put('buyers/{buyer}', [BuyerController::class, 'update'])->name('buyers.update');
+    Route::delete('buyers/{buyer}', [BuyerController::class, 'destroy'])->name('buyers.destroy');
 
     Route::get('audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
     Route::get('audit-logs/export', [AuditLogController::class, 'export'])->name('audit-logs.export');

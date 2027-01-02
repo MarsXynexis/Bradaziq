@@ -21,6 +21,8 @@ class AvailabilityInquiryService
         'kira', 'ketersediaan', 'tersediakah', 'kosong', 'habis', 'halo',
         'hallo', 'hai', 'hi', 'helo', 'hello', 'permisi', 'punten', 'selamat',
         'pagi', 'siang', 'sore', 'malam', 'assalamualaikum', 'lagi', 'banget',
+        'dan', 'sama', 'sm', 'serta', 'juga', 'atau', 'plus', 'terus', 'trus',
+        'aja', 'saja', 'semua', 'semuanya', 'daftar', 'list', 'barangnya', 'produknya',
     ];
 
     /** @var array<int, string> */
@@ -61,7 +63,7 @@ class AvailabilityInquiryService
             return true;
         }
 
-        if ($isQuestionMark && preg_match('/\bada\b/u', $normalized) === 1) {
+        if (($isQuestionMark || str_contains($raw, '?')) && preg_match('/\bada\b/u', $normalized) === 1) {
             return true;
         }
 
@@ -72,16 +74,56 @@ class AvailabilityInquiryService
         return false;
     }
 
+    /**
+     * @return array<int, array{query: string, qty: int|null, unit: string|null}>
+     */
+    public function parseItems(string $rawText): array
+    {
+        $splitPattern = '/(?:\r?\n|[,;?\/&+]+|\b(?:dan|sama|serta|atau|plus|juga|terus|trus)\b)/iu';
+        $rawSegments = preg_split($splitPattern, $rawText) ?: [];
+
+        $items = [];
+        foreach ($rawSegments as $segment) {
+            $segment = preg_replace('/^\s*(?:[-*•]+|\d+[.)])\s*/u', '', $segment) ?? $segment;
+            $parsed = $this->parseQuery($segment);
+            if ($parsed['query'] !== '') {
+                $items[] = $parsed;
+            }
+        }
+
+        if (count($items) === 1) {
+            $expanded = $this->splitByCatalogFallback($items[0]['query']);
+            if ($expanded !== null) {
+                return $expanded;
+            }
+        }
+
+        return $items;
+    }
+
     public function buildReply(string $rawText): string
     {
-        $parsed = $this->parseQuery($rawText);
-        $query = $parsed['query'];
-        $requestedQty = $parsed['qty'];
-        $requestedUnit = $parsed['unit'];
+        $items = $this->parseItems($rawText);
 
-        if ($query === '') {
+        if ($items === []) {
             return $this->buildGeneralCatalogReply();
         }
+
+        if (count($items) === 1) {
+            return $this->buildSingleItemReply($items[0]);
+        }
+
+        return $this->buildMultiItemReply($items);
+    }
+
+    /**
+     * @param  array{query: string, qty: int|null, unit: string|null}  $item
+     */
+    private function buildSingleItemReply(array $item): string
+    {
+        $query = $item['query'];
+        $requestedQty = $item['qty'];
+        $requestedUnit = $item['unit'];
 
         $match = $this->matcher->match($query, $requestedUnit);
         $candidates = $match['candidates'];
@@ -91,12 +133,7 @@ class AvailabilityInquiryService
         }
 
         $best = $candidates[0];
-        $secondScore = $candidates[1]['score'] ?? 0.0;
-        $isConfidentSingle = $best['score'] >= ProductMatcherService::CONFIDENCE_THRESHOLD
-            || count($candidates) === 1
-            || ($best['score'] >= 0.55 && ($best['score'] - $secondScore) >= 0.15);
-
-        if ($isConfidentSingle) {
+        if ($this->isConfidentSingle($candidates)) {
             $product = Product::query()
                 ->withSum(
                     ['activeReservations as active_reserved_qty' => fn ($q) => $q->where('status', ReservationStatus::ACTIVE)],
@@ -137,6 +174,177 @@ class AvailabilityInquiryService
         $lines[] = 'Jika ingin memesan, balas dengan nama produk dan jumlahnya.';
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * @param  array<int, array{query: string, qty: int|null, unit: string|null}>  $items
+     */
+    private function buildMultiItemReply(array $items): string
+    {
+        $matchedItems = [];
+        $allProductIds = [];
+
+        foreach ($items as $item) {
+            $match = $this->matcher->match($item['query'], $item['unit']);
+            $candidates = $match['candidates'];
+
+            foreach ($candidates as $candidate) {
+                $allProductIds[$candidate['product_id']] = $candidate['product_id'];
+            }
+
+            $matchedItems[] = [
+                'query' => $item['query'],
+                'qty' => $item['qty'],
+                'candidates' => $candidates,
+            ];
+        }
+
+        $products = $allProductIds === []
+            ? collect()
+            : Product::query()
+                ->withSum(
+                    ['activeReservations as active_reserved_qty' => fn ($q) => $q->where('status', ReservationStatus::ACTIVE)],
+                    'qty',
+                )
+                ->whereIn('id', array_values($allProductIds))
+                ->get()
+                ->keyBy('id');
+
+        $lines = ['Berikut informasi ketersediaan stok yang Anda tanyakan:'];
+        $seenConfident = [];
+
+        foreach ($matchedItems as $entry) {
+            $query = $entry['query'];
+            $requestedQty = $entry['qty'];
+            $candidates = $entry['candidates'];
+
+            if ($candidates === []) {
+                $lines[] = "- \"{$query}\": Belum ditemukan di katalog kami";
+
+                continue;
+            }
+
+            if ($this->isConfidentSingle($candidates)) {
+                $best = $candidates[0];
+                $dedupKey = $best['product_id'].':'.($requestedQty === null ? 'none' : (string) $requestedQty);
+                if (isset($seenConfident[$dedupKey])) {
+                    continue;
+                }
+                $seenConfident[$dedupKey] = true;
+
+                $product = $products->get($best['product_id']);
+                if (! $product instanceof Product) {
+                    $lines[] = "- \"{$query}\": Belum ditemukan di katalog kami";
+
+                    continue;
+                }
+
+                $available = $product->availableQty();
+                if ($available <= 0) {
+                    $lines[] = "- *{$product->name}*: Habis sementara (tersedia 0 {$product->unit})";
+                } elseif ($requestedQty !== null) {
+                    if ($available >= $requestedQty) {
+                        $lines[] = "- *{$product->name}*: Tersedia untuk {$requestedQty} {$product->unit} (stok saat ini: {$available} {$product->unit})";
+                    } else {
+                        $lines[] = "- *{$product->name}*: Tersedia sebagian, {$available} {$product->unit} (kurang dari permintaan {$requestedQty} {$product->unit})";
+                    }
+                } else {
+                    $lines[] = "- *{$product->name}*: Tersedia ({$available} {$product->unit})";
+                }
+
+                continue;
+            }
+
+            $lines[] = "- \"{$query}\":";
+            foreach ($candidates as $candidate) {
+                $product = $products->get($candidate['product_id']);
+                if (! $product instanceof Product) {
+                    continue;
+                }
+                $available = $product->availableQty();
+                $status = $available > 0
+                    ? "Tersedia ({$available} {$product->unit})"
+                    : 'Habis sementara';
+                $lines[] = "  - {$product->name}: {$status}";
+            }
+        }
+
+        $lines[] = '';
+        $lines[] = 'Untuk memesan, balas dengan nama produk dan jumlah yang diinginkan.';
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * @param  array<int, array{product_id: int, sku: string, name: string, unit: string, score: float}>  $candidates
+     */
+    private function isConfidentSingle(array $candidates): bool
+    {
+        $best = $candidates[0];
+        $secondScore = $candidates[1]['score'] ?? 0.0;
+
+        return $best['score'] >= ProductMatcherService::CONFIDENCE_THRESHOLD
+            || count($candidates) === 1
+            || ($best['score'] >= 0.55 && ($best['score'] - $secondScore) >= 0.15);
+    }
+
+    /**
+     * Greedy span scan for messages listing multiple products without delimiters.
+     *
+     * @return array<int, array{query: string, qty: int|null, unit: string|null}>|null
+     */
+    private function splitByCatalogFallback(string $query): ?array
+    {
+        $tokens = preg_split('/\s+/u', trim($query)) ?: [];
+        if (count($tokens) < 3) {
+            return null;
+        }
+
+        $wholeMatch = $this->matcher->match($query);
+        if ($wholeMatch['best'] !== null && $wholeMatch['best']['score'] >= ProductMatcherService::CONFIDENCE_THRESHOLD) {
+            return null;
+        }
+
+        $found = [];
+        $distinctProductIds = [];
+        $totalTokens = count($tokens);
+        $i = 0;
+
+        while ($i < $totalTokens) {
+            $maxLen = min(4, $totalTokens - $i);
+            $bestSpan = null;
+
+            for ($len = $maxLen; $len >= 1; $len--) {
+                $span = implode(' ', array_slice($tokens, $i, $len));
+                $match = $this->matcher->match($span);
+                $best = $match['best'];
+
+                if ($best !== null && $best['score'] >= ProductMatcherService::CONFIDENCE_THRESHOLD) {
+                    if ($bestSpan === null || $best['score'] > $bestSpan['score']) {
+                        $bestSpan = [
+                            'len' => $len,
+                            'query' => $span,
+                            'product_id' => $best['product_id'],
+                            'score' => $best['score'],
+                        ];
+                    }
+                }
+            }
+
+            if ($bestSpan !== null) {
+                $found[] = [
+                    'query' => $bestSpan['query'],
+                    'qty' => null,
+                    'unit' => null,
+                ];
+                $distinctProductIds[$bestSpan['product_id']] = true;
+                $i += $bestSpan['len'];
+            } else {
+                $i++;
+            }
+        }
+
+        return count($distinctProductIds) >= 2 ? $found : null;
     }
 
     /**
@@ -210,14 +418,13 @@ class AvailabilityInquiryService
             )
             ->where('is_active', true)
             ->orderBy('name')
-            ->limit(5)
             ->get();
 
         if ($products->isEmpty()) {
             return 'Silakan sebutkan nama produk yang ingin Anda cek ketersediaannya.';
         }
 
-        $lines = ['Berikut sebagian ketersediaan stok kami saat ini:'];
+        $lines = ['Berikut ketersediaan stok produk kami saat ini:'];
         foreach ($products as $product) {
             $available = $product->availableQty();
             $status = $available > 0 ? "Tersedia ({$available} {$product->unit})" : 'Habis sementara';

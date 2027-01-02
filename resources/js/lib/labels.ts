@@ -77,6 +77,8 @@ const AUDIT_ACTION_LABELS: Record<string, string> = {
     'order.review_resolved': 'Tinjauan Admin Selesai',
     'order.message_sent': 'Pesan Dikirim ke Pembeli',
     'stock.adjusted': 'Penyesuaian Stok',
+    'buyer.deleted': 'Mitra Pembeli Dihapus',
+    'product.deleted': 'Produk Dihapus',
 };
 
 const ENTITY_TYPE_LABELS: Record<string, string> = {

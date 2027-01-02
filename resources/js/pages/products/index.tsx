@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { Plus, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
@@ -8,6 +8,14 @@ import {
 import { PillBadge } from '@/components/erp/status-badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import {
     Select,
@@ -16,6 +24,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { Spinner } from '@/components/ui/spinner';
 import { formatRupiah } from '@/lib/format';
 import type { BreadcrumbItem, Paginated } from '@/types';
 
@@ -46,6 +55,22 @@ export default function ProductsIndex({ products, filters }: Props) {
     const [search, setSearch] = useState(filters.q);
     const [statusFilter, setStatusFilter] = useState(filters.status || 'all');
     const [page, setPage] = useState(1);
+    const [deletingProduct, setDeletingProduct] = useState<ProductRow | null>(
+        null,
+    );
+    const [deleting, setDeleting] = useState(false);
+
+    const handleDelete = () => {
+        if (!deletingProduct) {
+            return;
+        }
+        setDeleting(true);
+        router.delete(`/products/${deletingProduct.id}`, {
+            preserveScroll: true,
+            onSuccess: () => setDeletingProduct(null),
+            onFinish: () => setDeleting(false),
+        });
+    };
 
     const filteredProducts = useMemo(() => {
         const q = search.trim().toLowerCase();
@@ -258,18 +283,34 @@ export default function ProductsIndex({ products, filters }: Props) {
                                                 </PillBadge>
                                             </td>
                                             <td className="px-5 py-3.5 text-right">
-                                                <Button
-                                                    asChild
-                                                    variant="outline"
-                                                    size="sm"
-                                                    className="h-8 rounded-[6px] text-xs font-medium"
-                                                >
-                                                    <Link
-                                                        href={`/products/${p.id}/edit`}
+                                                <div className="flex justify-end gap-1.5">
+                                                    <Button
+                                                        asChild
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="h-8 rounded-[6px] text-xs font-medium"
                                                     >
-                                                        Ubah
-                                                    </Link>
-                                                </Button>
+                                                        <Link
+                                                            href={`/products/${p.id}/edit`}
+                                                        >
+                                                            Ubah
+                                                        </Link>
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="h-8 rounded-[6px] border-rose-200 text-xs font-medium text-rose-700 hover:bg-rose-50 hover:text-rose-800 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/40"
+                                                        aria-label={`Hapus ${p.name}`}
+                                                        onClick={() =>
+                                                            setDeletingProduct(
+                                                                p,
+                                                            )
+                                                        }
+                                                    >
+                                                        Hapus
+                                                    </Button>
+                                                </div>
                                             </td>
                                         </tr>
                                     ))
@@ -285,6 +326,60 @@ export default function ProductsIndex({ products, filters }: Props) {
                     />
                 </Card>
             </div>
+
+            <Dialog
+                open={deletingProduct !== null}
+                onOpenChange={(open) => {
+                    if (!open && !deleting) {
+                        setDeletingProduct(null);
+                    }
+                }}
+            >
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Hapus Produk</DialogTitle>
+                        <DialogDescription>
+                            {deletingProduct && (
+                                <>
+                                    Produk{' '}
+                                    <span className="font-mono text-xs text-foreground">
+                                        {deletingProduct.sku}
+                                    </span>{' '}
+                                    (
+                                    <span className="font-semibold text-foreground">
+                                        {deletingProduct.name}
+                                    </span>
+                                    ) akan dihapus dari katalog aktif. Riwayat
+                                    pesanan dan mutasi stok tetap tersimpan, dan
+                                    penghapusan ditolak bila produk masih
+                                    digunakan pada pesanan aktif atau memiliki
+                                    stok terpesan.
+                                </>
+                            )}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter className="pt-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            disabled={deleting}
+                            onClick={() => setDeletingProduct(null)}
+                        >
+                            Batal
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="destructive"
+                            disabled={deleting}
+                            className="dark:text-destructive-foreground"
+                            onClick={handleDelete}
+                        >
+                            {deleting && <Spinner />}
+                            Hapus Produk
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </>
     );
 }

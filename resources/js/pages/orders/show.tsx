@@ -1,8 +1,6 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     Check,
-    CheckCircle2,
-    Clock,
     Download,
     ExternalLink,
     FileText,
@@ -13,8 +11,13 @@ import {
     Store,
     Truck,
 } from 'lucide-react';
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { AgentLogPanel } from '@/components/erp/agent-log-panel';
+import { OrderStatusFlow } from '@/components/erp/order-status-flow';
+import {
+    SearchableCombobox,
+    type SearchableComboboxOption,
+} from '@/components/erp/searchable-combobox';
 import {
     AnomalyFlagBadge,
     OrderStatusBadge,
@@ -43,7 +46,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { useLiveReload } from '@/hooks/use-live-reload';
 import { formatDateTime, formatRupiah, formatTimeOnly } from '@/lib/format';
 import {
-    formatBuyerDecision,
     formatInvoiceStatus,
     formatMessageStatus,
     formatSource,
@@ -252,6 +254,54 @@ export default function OrderShow({
     const isPaid = order.status === 'PAID';
     const isFailed = order.status === 'AGENT_FAILED';
 
+    const buyerOptions = useMemo<SearchableComboboxOption[]>(
+        () =>
+            buyers.map((b) => ({
+                value: String(b.id),
+                label: b.store_name,
+                sublabel: b.phone,
+                searchText: `${b.store_name} ${b.phone} ${b.channel}`,
+            })),
+        [buyers],
+    );
+
+    const productOptionsByItemId = useMemo<
+        Record<number, SearchableComboboxOption[]>
+    >(() => {
+        const map: Record<number, SearchableComboboxOption[]> = {};
+        for (const item of order.items) {
+            if (item.product_id) {
+                continue;
+            }
+            const candidateIds = new Set<number>();
+            const candidateOptions: SearchableComboboxOption[] =
+                item.match_candidates.map((candidate) => {
+                    candidateIds.add(candidate.product_id);
+
+                    return {
+                        value: String(candidate.product_id),
+                        label: `${candidate.name} (${candidate.unit})`,
+                        sublabel: candidate.sku,
+                        badge: `${Math.round(candidate.score * 100)}%`,
+                        searchText: `${candidate.sku} ${candidate.name} ${candidate.unit}`,
+                    };
+                });
+
+            const restOptions: SearchableComboboxOption[] = products
+                .filter((product) => !candidateIds.has(product.id))
+                .map((product) => ({
+                    value: String(product.id),
+                    label: `${product.name} (${product.unit})`,
+                    sublabel: product.sku,
+                    searchText: `${product.sku} ${product.name} ${product.unit}`,
+                }));
+
+            map[item.id] = [...candidateOptions, ...restOptions];
+        }
+
+        return map;
+    }, [order.items, products]);
+
     const liveGrandTotal = order.items.reduce((sum, item) => {
         const qty = isPendingApproval
             ? (approvedQtys[item.id] ?? item.fulfillable_qty)
@@ -357,29 +407,6 @@ export default function OrderShow({
     const handleShip = () => {
         router.post(`/orders/${order.id}/ship`, {}, { preserveScroll: true });
     };
-
-    const panelFooter = (
-        <>
-            {order.buyer_decision && (
-                <div className="flex items-center gap-2 rounded-[8px] border border-[#A7F3D0] bg-[#ECFDF5] px-3 py-2 text-xs font-medium text-[#065F46] dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
-                    <CheckCircle2
-                        className="size-3.5 shrink-0"
-                        aria-hidden="true"
-                    />
-                    <span>
-                        Dikonfirmasi Pembeli (
-                        {formatBuyerDecision(order.buyer_decision)})
-                    </span>
-                </div>
-            )}
-            {isPendingApproval && (
-                <div className="flex items-center gap-2 rounded-[8px] border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-xs font-medium text-[#92400E] dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
-                    <Clock className="size-3.5 shrink-0" aria-hidden="true" />
-                    <span>Menunggu persetujuan Anda</span>
-                </div>
-            )}
-        </>
-    );
 
     return (
         <>
@@ -582,7 +609,7 @@ export default function OrderShow({
                                                     )}{' '}
                                                     WIB)
                                                 </p>
-                                                <blockquote className="rounded-[8px] border border-border bg-[#F8FAFC] p-3.5 text-xs leading-relaxed whitespace-pre-line text-foreground dark:bg-muted/40">
+                                                <blockquote className="rounded-[8px] border border-border bg-[#F8FAFC] p-3.5 text-xs leading-relaxed break-words whitespace-pre-line text-foreground [overflow-wrap:anywhere] dark:bg-muted/40">
                                                     {order.raw_text}
                                                 </blockquote>
                                             </div>
@@ -644,7 +671,7 @@ export default function OrderShow({
                                                 )}
                                             </div>
 
-                                            <div className="max-h-[420px] space-y-3 overflow-y-auto bg-[#F8FAFC] p-4 dark:bg-slate-900/50">
+                                            <div className="max-h-[420px] space-y-3 overflow-x-hidden overflow-y-auto bg-[#F8FAFC] p-4 dark:bg-slate-900/50">
                                                 {order.wa_messages.length ===
                                                 0 ? (
                                                     <p className="py-6 text-center text-xs text-muted-foreground">
@@ -667,7 +694,7 @@ export default function OrderShow({
                                                                 <div
                                                                     key={msg.id}
                                                                     className={cn(
-                                                                        'flex flex-col gap-1',
+                                                                        'flex min-w-0 flex-col gap-1',
                                                                         isIn
                                                                             ? 'items-start'
                                                                             : 'items-end',
@@ -675,16 +702,16 @@ export default function OrderShow({
                                                                 >
                                                                     <div
                                                                         className={cn(
-                                                                            'max-w-[85%] rounded-[10px] border px-4 py-3 text-xs leading-relaxed whitespace-pre-line',
+                                                                            'max-w-[85%] min-w-0 overflow-hidden rounded-[10px] border px-4 py-3 text-xs leading-relaxed whitespace-pre-line',
                                                                             isIn
                                                                                 ? 'border-border bg-card text-foreground'
                                                                                 : 'border-[#C7D2FE] bg-[#EEF2FF]/70 text-[#1E1B4B] dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-100',
                                                                         )}
                                                                     >
-                                                                        <div className="mb-1.5 flex items-center justify-between gap-4 text-xs">
+                                                                        <div className="mb-1.5 flex min-w-0 items-center justify-between gap-4 text-xs">
                                                                             <span
                                                                                 className={cn(
-                                                                                    'font-semibold',
+                                                                                    'min-w-0 truncate font-semibold',
                                                                                     isIn
                                                                                         ? 'text-foreground'
                                                                                         : 'text-[#312E81] dark:text-indigo-200',
@@ -705,7 +732,7 @@ export default function OrderShow({
                                                                                 )}
                                                                             </span>
                                                                         </div>
-                                                                        <p>
+                                                                        <p className="break-words [overflow-wrap:anywhere]">
                                                                             {
                                                                                 msg.body
                                                                             }
@@ -863,7 +890,7 @@ export default function OrderShow({
                                         order.anomaly_flags.length > 0) && (
                                         <div className="space-y-2 rounded-[8px] border border-border bg-[#F1F5F9]/70 p-3.5 text-xs leading-relaxed text-foreground dark:bg-indigo-950/30">
                                             {order.agent_summary && (
-                                                <p>
+                                                <p className="break-words [overflow-wrap:anywhere]">
                                                     {humanizeTechnicalText(
                                                         order.agent_summary,
                                                     )}
@@ -916,7 +943,7 @@ export default function OrderShow({
                                     {!order.buyer && (
                                         <div className="space-y-3 rounded-[8px] border border-border bg-card p-3.5">
                                             <div className="flex flex-wrap items-center justify-between gap-2">
-                                                <Label>
+                                                <Label htmlFor="resolve-buyer">
                                                     Identifikasi Mitra Pembeli
                                                 </Label>
                                                 <button
@@ -926,7 +953,7 @@ export default function OrderShow({
                                                             (v) => !v,
                                                         )
                                                     }
-                                                    className="text-xs font-medium text-primary hover:underline"
+                                                    className="cursor-pointer text-xs font-medium text-primary hover:underline"
                                                 >
                                                     {registerNewBuyer
                                                         ? 'Pilih Mitra Terdaftar'
@@ -934,39 +961,14 @@ export default function OrderShow({
                                                 </button>
                                             </div>
                                             {!registerNewBuyer ? (
-                                                <Select
-                                                    value={
-                                                        resolveBuyerId ||
-                                                        '__none__'
-                                                    }
-                                                    onValueChange={(value) =>
-                                                        setResolveBuyerId(
-                                                            value === '__none__'
-                                                                ? ''
-                                                                : value,
-                                                        )
-                                                    }
-                                                >
-                                                    <SelectTrigger className="w-full">
-                                                        <SelectValue placeholder="Pilih mitra..." />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                        <SelectItem value="__none__">
-                                                            Pilih mitra...
-                                                        </SelectItem>
-                                                        {buyers.map((b) => (
-                                                            <SelectItem
-                                                                key={b.id}
-                                                                value={String(
-                                                                    b.id,
-                                                                )}
-                                                            >
-                                                                {b.store_name} (
-                                                                {b.phone})
-                                                            </SelectItem>
-                                                        ))}
-                                                    </SelectContent>
-                                                </Select>
+                                                <SearchableCombobox
+                                                    id="resolve-buyer"
+                                                    options={buyerOptions}
+                                                    value={resolveBuyerId}
+                                                    onChange={setResolveBuyerId}
+                                                    placeholder="Cari nama toko atau nomor WA..."
+                                                    emptyText="Mitra pembeli tidak ditemukan."
+                                                />
                                             ) : (
                                                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                                     <Input
@@ -1057,39 +1059,26 @@ export default function OrderShow({
                                                             .join(', ')}
                                                     </p>
                                                 )}
-                                                <Select
+                                                <SearchableCombobox
+                                                    id={`map-${item.id}`}
+                                                    options={
+                                                        productOptionsByItemId[
+                                                            item.id
+                                                        ] ?? []
+                                                    }
                                                     value={
                                                         itemMappings[item.id] ??
                                                         ''
                                                     }
-                                                    onValueChange={(value) =>
+                                                    onChange={(value) =>
                                                         setItemMappings({
                                                             ...itemMappings,
                                                             [item.id]: value,
                                                         })
                                                     }
-                                                >
-                                                    <SelectTrigger
-                                                        id={`map-${item.id}`}
-                                                        className="w-full"
-                                                    >
-                                                        <SelectValue placeholder="Pilih produk..." />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                        {products.map((p) => (
-                                                            <SelectItem
-                                                                key={p.id}
-                                                                value={String(
-                                                                    p.id,
-                                                                )}
-                                                            >
-                                                                {p.sku} -{' '}
-                                                                {p.name} (
-                                                                {p.unit})
-                                                            </SelectItem>
-                                                        ))}
-                                                    </SelectContent>
-                                                </Select>
+                                                    placeholder="Cari SKU atau nama produk..."
+                                                    emptyText="Produk tidak ditemukan."
+                                                />
                                             </div>
                                         ))}
 
@@ -1535,89 +1524,85 @@ export default function OrderShow({
                                 </div>
                             </div>
 
-                            {(order.buyer_decision || isPendingApproval) && (
-                                <div className="space-y-3 border-t border-border p-5">
-                                    {panelFooter && (
-                                        <div className="space-y-2">
-                                            {panelFooter}
+                            <div className="space-y-4 border-t border-border p-5">
+                                <OrderStatusFlow
+                                    order={order}
+                                    canApprove={canApprove}
+                                />
+
+                                {isPendingApproval && (
+                                    <div className="space-y-3 border-t border-border pt-4">
+                                        <div className="space-y-1.5">
+                                            <Label
+                                                htmlFor="manager-decision-note"
+                                                className="text-xs font-semibold text-foreground"
+                                            >
+                                                Catatan Keputusan Manajer
+                                            </Label>
+                                            <Textarea
+                                                id="manager-decision-note"
+                                                rows={2}
+                                                value={managerNote}
+                                                onChange={(e) =>
+                                                    setManagerNote(
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="Wajib diisi jika menurunkan jumlah atau menolak pesanan."
+                                                className="rounded-[8px] text-xs"
+                                            />
                                         </div>
-                                    )}
 
-                                    {isPendingApproval && (
-                                        <>
-                                            <div className="space-y-1.5">
-                                                <Label
-                                                    htmlFor="manager-decision-note"
-                                                    className="text-xs font-semibold text-foreground"
-                                                >
-                                                    Catatan Keputusan Manajer
-                                                </Label>
-                                                <Textarea
-                                                    id="manager-decision-note"
-                                                    rows={2}
-                                                    value={managerNote}
-                                                    onChange={(e) =>
-                                                        setManagerNote(
-                                                            e.target.value,
-                                                        )
+                                        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                disabled={!canApprove}
+                                                onClick={() => {
+                                                    if (
+                                                        !rejectReason &&
+                                                        managerNote.trim()
+                                                    ) {
+                                                        setRejectReason(
+                                                            managerNote.trim(),
+                                                        );
                                                     }
-                                                    placeholder="Wajib diisi jika menurunkan jumlah atau menolak pesanan."
-                                                    className="rounded-[8px] text-xs"
-                                                />
-                                            </div>
+                                                    setRejectOpen(true);
+                                                }}
+                                                className="h-9 rounded-[8px] text-xs font-medium"
+                                            >
+                                                Tolak Pesanan
+                                            </Button>
 
-                                            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                                            <div className="flex flex-col items-end gap-1">
                                                 <Button
                                                     type="button"
-                                                    variant="outline"
-                                                    disabled={!canApprove}
-                                                    onClick={() => {
-                                                        if (
-                                                            !rejectReason &&
-                                                            managerNote.trim()
-                                                        ) {
-                                                            setRejectReason(
-                                                                managerNote.trim(),
-                                                            );
-                                                        }
-                                                        setRejectOpen(true);
-                                                    }}
-                                                    className="h-9 rounded-[8px] text-xs font-medium"
+                                                    disabled={
+                                                        !canApprove || approving
+                                                    }
+                                                    onClick={handleApprove}
+                                                    className="h-9 rounded-[8px] bg-[#312E81] px-4 text-xs font-medium text-white hover:bg-[#1E1B4B] dark:bg-primary dark:text-primary-foreground"
                                                 >
-                                                    Tolak Pesanan
+                                                    {approving ? (
+                                                        <Spinner />
+                                                    ) : (
+                                                        <Check
+                                                            className="size-3.5"
+                                                            aria-hidden="true"
+                                                        />
+                                                    )}
+                                                    Setujui & Proses Pesanan
                                                 </Button>
-
-                                                <div className="flex flex-col items-end gap-1">
-                                                    <Button
-                                                        type="button"
-                                                        disabled={
-                                                            !canApprove ||
-                                                            approving
-                                                        }
-                                                        onClick={handleApprove}
-                                                        className="h-9 rounded-[8px] bg-[#312E81] px-4 text-xs font-medium text-white hover:bg-[#1E1B4B] dark:bg-primary dark:text-primary-foreground"
-                                                    >
-                                                        {approving ? (
-                                                            <Spinner />
-                                                        ) : (
-                                                            <Check
-                                                                className="size-3.5"
-                                                                aria-hidden="true"
-                                                            />
-                                                        )}
-                                                        Setujui & Proses Pesanan
-                                                    </Button>
-                                                    <span className="text-right text-xs text-muted-foreground">
-                                                        {canApprove
-                                                            ? 'Stok dikunci, invoice PDF & tautan bayar Midtrans dikirim.'
-                                                            : 'Hanya akun Manajer yang dapat menyetujui atau menolak pesanan.'}
-                                                    </span>
-                                                </div>
+                                                <span className="text-right text-xs text-muted-foreground">
+                                                    {canApprove
+                                                        ? 'Stok dikunci, invoice PDF & tautan bayar Midtrans dikirim.'
+                                                        : 'Hanya akun Manajer yang dapat menyetujui atau menolak pesanan.'}
+                                                </span>
                                             </div>
-                                        </>
-                                    )}
-                                </div>
-                            )}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
                             {order.invoice && (
                                 <div className="border-t border-border px-5 py-4 text-sm">
                                     <h2 className="text-base font-semibold text-foreground">

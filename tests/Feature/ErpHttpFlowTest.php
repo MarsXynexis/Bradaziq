@@ -959,3 +959,137 @@ test('settled payment sends only receipt PDF and shipping status follow-up witho
     expect($secondPayload)->not->toHaveKey('document')
         ->and($secondPayload['text'])->toBe('Mohon menunggu konfirmasi selanjutnya untuk status pengiriman');
 });
+
+test('soft deleting buyers and products enforces active guards, preserves history, allows reuse, and resets cleanly', function () {
+    $manager = User::query()->where('email', 'manager@bradaziq.test')->firstOrFail();
+    $buyer = Buyer::query()->where('store_name', 'Toko Sumber Rejeki')->firstOrFail();
+    $product = Product::query()->where('sku', 'IND-GRG-40')->firstOrFail();
+    $originalPhone = $buyer->phone;
+    $originalSku = $product->sku;
+    $originalStoreName = $buyer->store_name;
+    $originalProductName = $product->name;
+
+    $this->actingAs($manager);
+
+    // Active order blocks deleting buyer and product.
+    $activeOrder = SalesOrder::create([
+        'order_code' => 'SO-DEL-GUARD-01',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::SIMULATOR,
+        'status' => OrderStatus::PENDING_APPROVAL,
+        'revision' => 1,
+        'total_amount' => 1160000,
+    ]);
+    $activeItem = SalesOrderItem::create([
+        'sales_order_id' => $activeOrder->id,
+        'product_id' => $product->id,
+        'raw_name' => $product->name,
+        'requested_qty' => 10,
+        'fulfillable_qty' => 10,
+        'backorder_qty' => 0,
+        'unit_price' => 116000,
+        'subtotal' => 1160000,
+    ]);
+    app(InventoryService::class)->createSoftReservations($activeOrder->fresh());
+
+    $this->delete("/buyers/{$buyer->id}")
+        ->assertRedirect()
+        ->assertSessionHas('error');
+    $this->delete("/products/{$product->id}")
+        ->assertRedirect()
+        ->assertSessionHas('error');
+
+    expect($buyer->fresh()->trashed())->toBeFalse()
+        ->and($product->fresh()->trashed())->toBeFalse();
+
+    // Reject active order so deletion is allowed (historical SHIPPED orders remain).
+    app(FulfillmentService::class)->rejectOrder($activeOrder, $manager, 'Uji hapus master data');
+
+    $waMsg = WaMessage::create([
+        'buyer_id' => $buyer->id,
+        'sales_order_id' => $activeOrder->id,
+        'direction' => MessageDirection::OUT,
+        'channel' => MessageChannel::SIMULATOR,
+        'type' => 'TEXT',
+        'body' => 'Riwayat pesan',
+        'status' => 'SENT',
+    ]);
+    $receipt = GoodsReceipt::create([
+        'ref_no' => 'GR-DEL-HIST-01',
+        'supplier_name' => 'PT Pemasok',
+        'received_at' => now(),
+        'created_by' => $manager->id,
+    ]);
+    $receiptItem = $receipt->items()->create([
+        'product_id' => $product->id,
+        'qty' => 5,
+    ]);
+    $movement = StockMovement::query()->where('product_id', $product->id)->firstOrFail();
+    $reservation = StockReservation::query()->where('sales_order_item_id', $activeItem->id)->firstOrFail();
+
+    $this->delete("/buyers/{$buyer->id}")
+        ->assertRedirect('/buyers')
+        ->assertSessionHas('success');
+    $this->delete("/products/{$product->id}")
+        ->assertRedirect('/products')
+        ->assertSessionHas('success');
+
+    expect(Buyer::query()->find($buyer->id))->toBeNull()
+        ->and(Buyer::withTrashed()->find($buyer->id)?->trashed())->toBeTrue()
+        ->and(Product::query()->find($product->id))->toBeNull()
+        ->and(Product::withTrashed()->find($product->id)?->is_active)->toBeFalse()
+        ->and(Product::withTrashed()->find($product->id)?->trashed())->toBeTrue()
+        ->and(AuditLog::query()->where('action', 'buyer.deleted')->where('entity_id', $buyer->id)->exists())->toBeTrue()
+        ->and(AuditLog::query()->where('action', 'product.deleted')->where('entity_id', $product->id)->exists())->toBeTrue();
+
+    // Historical relations still resolve soft-deleted buyer/product names.
+    expect($activeOrder->fresh()->buyer?->store_name)->toBe($originalStoreName)
+        ->and($waMsg->fresh()->buyer?->store_name)->toBe($originalStoreName)
+        ->and($activeItem->fresh()->product?->name)->toBe($originalProductName)
+        ->and($movement->fresh()->product?->name)->toBe($originalProductName)
+        ->and($receiptItem->fresh()->product?->name)->toBe($originalProductName)
+        ->and($reservation->fresh()->product?->name)->toBe($originalProductName);
+
+    // Validation rejects soft-deleted IDs for new inputs.
+    $this->post('/orders/paste', [
+        'buyer_id' => $buyer->id,
+        'raw_text' => 'Pesan 1 dus',
+    ])->assertSessionHasErrors('buyer_id');
+
+    $this->post('/goods-receipts', [
+        'ref_no' => 'GR-REJECT-TRASHED',
+        'supplier_name' => 'PT Pemasok',
+        'items' => [['product_id' => $product->id, 'qty' => 1]],
+    ])->assertSessionHasErrors('items.0.product_id');
+
+    // Recreate with identical phone and SKU after soft delete (partial unique index).
+    $this->post('/buyers', [
+        'store_name' => 'Toko Reborn',
+        'owner_name' => 'Budi Baru',
+        'phone' => $originalPhone,
+        'channel' => 'SIMULATOR',
+    ])->assertRedirect()->assertSessionHas('success');
+
+    $this->post('/products', [
+        'sku' => $originalSku,
+        'name' => 'Indomie Reborn',
+        'unit' => 'dus',
+        'on_hand' => 10,
+        'min_stock' => 2,
+        'is_active' => true,
+        'tiers' => [['min_qty' => 1, 'unit_price' => 120000]],
+    ])->assertRedirect('/products')->assertSessionHas('success');
+
+    expect(Buyer::query()->where('phone', $originalPhone)->count())->toBe(1)
+        ->and(Buyer::withTrashed()->where('phone', $originalPhone)->count())->toBe(2)
+        ->and(Product::query()->where('sku', $originalSku)->count())->toBe(1)
+        ->and(Product::withTrashed()->where('sku', $originalSku)->count())->toBe(2);
+
+    // Demo reset force-deletes trashed records and re-seeds cleanly.
+    $this->post('/demo/reset')
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    expect(Buyer::withTrashed()->where('phone', $originalPhone)->count())->toBe(1)
+        ->and(Product::withTrashed()->where('sku', $originalSku)->count())->toBe(1);
+});

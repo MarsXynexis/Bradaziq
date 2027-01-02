@@ -128,6 +128,202 @@ test('product availability questions are answered with live stock without creati
     Bus::assertNotDispatched(RunFulfillmentAgent::class);
 });
 
+test('multi-item availability question with commas and dan reports every item status without creating sales orders', function () {
+    Bus::fake([RunFulfillmentAgent::class]);
+
+    $buyer = Buyer::query()->where('store_name', 'Toko Sumber Rejeki')->firstOrFail();
+    $indomie = Product::query()->where('sku', 'IND-GRG-40')->firstOrFail();
+    $gula = Product::query()->where('sku', 'GLP-GM-1K')->firstOrFail();
+    $teh = Product::query()->where('sku', 'THB-SS-25')->firstOrFail();
+    $teh->update(['on_hand' => 0]);
+
+    $ordersBefore = SalesOrder::query()->count();
+    $router = app(InboundMessageRouter::class);
+
+    $result = $router->handleInbound(
+        $buyer->phone,
+        'cek stok indomie goreng, gula pasir 999 dus, teh sariwangi, dan xyzqwerty?',
+        null,
+        MessageChannel::SIMULATOR,
+    );
+
+    $reply = WaMessage::query()
+        ->where('buyer_id', $buyer->id)
+        ->where('direction', MessageDirection::OUT)
+        ->latest('id')
+        ->firstOrFail();
+
+    expect($result['action'])->toBe('ANSWERED_AVAILABILITY')
+        ->and($result['order'])->toBeNull()
+        ->and($reply->body)->toContain('Berikut informasi ketersediaan stok yang Anda tanyakan:')
+        ->and($reply->body)->toContain("- *{$indomie->name}*: Tersedia ({$indomie->availableQty()} {$indomie->unit})")
+        ->and($reply->body)->toContain("- *{$gula->name}*: Tersedia sebagian, {$gula->availableQty()} {$gula->unit} (kurang dari permintaan 999 dus)")
+        ->and($reply->body)->toContain("- *{$teh->name}*: Habis sementara (tersedia 0 {$teh->unit})")
+        ->and($reply->body)->toContain('- "xyzqwerty": Belum ditemukan di katalog kami')
+        ->and($reply->body)->not->toContain('—')
+        ->and($reply->body)->not->toContain('--')
+        ->and(SalesOrder::query()->count())->toBe($ordersBefore);
+
+    Bus::assertNotDispatched(RunFulfillmentAgent::class);
+});
+
+test('multi-item availability question with sama and individual quantities checks each requested qty', function () {
+    Bus::fake([RunFulfillmentAgent::class]);
+
+    $buyer = Buyer::query()->where('store_name', 'Toko Sumber Rejeki')->firstOrFail();
+    $indomie = Product::query()->where('sku', 'IND-GRG-40')->firstOrFail();
+    $beras = Product::query()->where('sku', 'BRS-PM-5K')->firstOrFail();
+    $ordersBefore = SalesOrder::query()->count();
+    $router = app(InboundMessageRouter::class);
+
+    $result = $router->handleInbound(
+        $buyer->phone,
+        'indomie goreng 5 dus sama beras 5kg 999 sak masih ada?',
+        null,
+        MessageChannel::SIMULATOR,
+    );
+
+    $reply = WaMessage::query()
+        ->where('buyer_id', $buyer->id)
+        ->where('direction', MessageDirection::OUT)
+        ->latest('id')
+        ->firstOrFail();
+
+    expect($result['action'])->toBe('ANSWERED_AVAILABILITY')
+        ->and($result['order'])->toBeNull()
+        ->and($reply->body)->toContain("- *{$indomie->name}*: Tersedia untuk 5 {$indomie->unit} (stok saat ini: {$indomie->availableQty()} {$indomie->unit})")
+        ->and($reply->body)->toContain("- *{$beras->name}*: Tersedia sebagian, {$beras->availableQty()} {$beras->unit} (kurang dari permintaan 999 sak)")
+        ->and(SalesOrder::query()->count())->toBe($ordersBefore);
+
+    Bus::assertNotDispatched(RunFulfillmentAgent::class);
+});
+
+test('multi-item availability question with newline bullets answers every line item', function () {
+    Bus::fake([RunFulfillmentAgent::class]);
+
+    $buyer = Buyer::query()->where('store_name', 'Toko Sumber Rejeki')->firstOrFail();
+    $indomie = Product::query()->where('sku', 'IND-GRG-40')->firstOrFail();
+    $minyak = Product::query()->where('sku', 'MYK-BM-2L')->firstOrFail();
+    $beras = Product::query()->where('sku', 'BRS-PM-5K')->firstOrFail();
+    $ordersBefore = SalesOrder::query()->count();
+    $router = app(InboundMessageRouter::class);
+
+    $text = "cek stok:\n- indomie goreng 10 dus\n* minyak 2l\n1. beras 5kg";
+    $result = $router->handleInbound($buyer->phone, $text, null, MessageChannel::SIMULATOR);
+
+    $reply = WaMessage::query()
+        ->where('buyer_id', $buyer->id)
+        ->where('direction', MessageDirection::OUT)
+        ->latest('id')
+        ->firstOrFail();
+
+    expect($result['action'])->toBe('ANSWERED_AVAILABILITY')
+        ->and($result['order'])->toBeNull()
+        ->and($reply->body)->toContain("- *{$indomie->name}*: Tersedia untuk 10 {$indomie->unit}")
+        ->and($reply->body)->toContain("- *{$minyak->name}*: Tersedia ({$minyak->availableQty()} {$minyak->unit})")
+        ->and($reply->body)->toContain("- *{$beras->name}*: Tersedia ({$beras->availableQty()} {$beras->unit})")
+        ->and(SalesOrder::query()->count())->toBe($ordersBefore);
+
+    Bus::assertNotDispatched(RunFulfillmentAgent::class);
+});
+
+test('multi-item availability question without commas splits products via greedy catalog scan', function () {
+    Bus::fake([RunFulfillmentAgent::class]);
+
+    $buyer = Buyer::query()->where('store_name', 'Toko Sumber Rejeki')->firstOrFail();
+    $indomie = Product::query()->where('sku', 'IND-GRG-40')->firstOrFail();
+    $beras = Product::query()->where('sku', 'BRS-PM-5K')->firstOrFail();
+    $minyak = Product::query()->where('sku', 'MYK-BM-2L')->firstOrFail();
+    $ordersBefore = SalesOrder::query()->count();
+    $router = app(InboundMessageRouter::class);
+
+    $result = $router->handleInbound(
+        $buyer->phone,
+        'cek stok indomie goreng beras 5kg minyak 2l',
+        null,
+        MessageChannel::SIMULATOR,
+    );
+
+    $reply = WaMessage::query()
+        ->where('buyer_id', $buyer->id)
+        ->where('direction', MessageDirection::OUT)
+        ->latest('id')
+        ->firstOrFail();
+
+    expect($result['action'])->toBe('ANSWERED_AVAILABILITY')
+        ->and($result['order'])->toBeNull()
+        ->and($reply->body)->toContain($indomie->name)
+        ->and($reply->body)->toContain($beras->name)
+        ->and($reply->body)->toContain($minyak->name)
+        ->and(SalesOrder::query()->count())->toBe($ordersBefore);
+
+    Bus::assertNotDispatched(RunFulfillmentAgent::class);
+});
+
+test('sequential stock questions in one message answer all asked products', function () {
+    Bus::fake([RunFulfillmentAgent::class]);
+
+    $buyer = Buyer::query()->where('store_name', 'Toko Sumber Rejeki')->firstOrFail();
+    $indomie = Product::query()->where('sku', 'IND-GRG-40')->firstOrFail();
+    $gula = Product::query()->where('sku', 'GLP-GM-1K')->firstOrFail();
+    $ordersBefore = SalesOrder::query()->count();
+    $router = app(InboundMessageRouter::class);
+
+    $result = $router->handleInbound(
+        $buyer->phone,
+        'indomie goreng ada? gula pasir juga masih ada?',
+        null,
+        MessageChannel::SIMULATOR,
+    );
+
+    $reply = WaMessage::query()
+        ->where('buyer_id', $buyer->id)
+        ->where('direction', MessageDirection::OUT)
+        ->latest('id')
+        ->firstOrFail();
+
+    expect($result['action'])->toBe('ANSWERED_AVAILABILITY')
+        ->and($result['order'])->toBeNull()
+        ->and($reply->body)->toContain($indomie->name)
+        ->and($reply->body)->toContain($gula->name)
+        ->and(SalesOrder::query()->count())->toBe($ordersBefore);
+
+    Bus::assertNotDispatched(RunFulfillmentAgent::class);
+});
+
+test('general stock inquiry lists all active products instead of only five', function () {
+    Bus::fake([RunFulfillmentAgent::class]);
+
+    $buyer = Buyer::query()->where('store_name', 'Toko Sumber Rejeki')->firstOrFail();
+    $activeProducts = Product::query()->where('is_active', true)->orderBy('name')->get();
+    $ordersBefore = SalesOrder::query()->count();
+    $router = app(InboundMessageRouter::class);
+
+    $result = $router->handleInbound(
+        $buyer->phone,
+        'cek stok semua barangnya dong',
+        null,
+        MessageChannel::SIMULATOR,
+    );
+
+    $reply = WaMessage::query()
+        ->where('buyer_id', $buyer->id)
+        ->where('direction', MessageDirection::OUT)
+        ->latest('id')
+        ->firstOrFail();
+
+    expect($result['action'])->toBe('ANSWERED_AVAILABILITY')
+        ->and($result['order'])->toBeNull()
+        ->and($activeProducts->count())->toBeGreaterThan(5)
+        ->and(SalesOrder::query()->count())->toBe($ordersBefore);
+
+    foreach ($activeProducts as $product) {
+        expect($reply->body)->toContain("- {$product->name}:");
+    }
+
+    Bus::assertNotDispatched(RunFulfillmentAgent::class);
+});
+
 test('clear order messages and attachments still create sales orders and dispatch the agent', function () {
     Bus::fake([RunFulfillmentAgent::class]);
 

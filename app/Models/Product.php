@@ -6,6 +6,7 @@ use App\Enums\ReservationStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
 /**
@@ -19,10 +20,13 @@ use Illuminate\Support\Carbon;
  * @property int|string|null $active_reserved_qty
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property Carbon|null $deleted_at
  */
 #[Fillable(['sku', 'name', 'unit', 'on_hand', 'min_stock', 'is_active'])]
 class Product extends Model
 {
+    use SoftDeletes;
+
     /** @return HasMany<ProductPriceTier, $this> */
     public function priceTiers(): HasMany
     {

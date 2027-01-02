@@ -31,6 +31,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -346,7 +347,7 @@ class SalesOrderController extends Controller
     {
         $validated = $request->validate([
             'file' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
-            'buyer_id' => ['nullable', 'integer', 'exists:buyers,id'],
+            'buyer_id' => ['nullable', 'integer', Rule::exists('buyers', 'id')->whereNull('deleted_at')],
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
@@ -370,7 +371,7 @@ class SalesOrderController extends Controller
     {
         $validated = $request->validate([
             'raw_text' => ['required', 'string', 'max:10000'],
-            'buyer_id' => ['nullable', 'integer', 'exists:buyers,id'],
+            'buyer_id' => ['nullable', 'integer', Rule::exists('buyers', 'id')->whereNull('deleted_at')],
         ]);
 
         $order = $router->createManualOrder(
@@ -387,9 +388,9 @@ class SalesOrderController extends Controller
     public function resolve(Request $request, SalesOrder $salesOrder, OrderDecisionService $decisions): RedirectResponse
     {
         $validated = $request->validate([
-            'buyer_id' => ['nullable', 'integer', 'exists:buyers,id'],
+            'buyer_id' => ['nullable', 'integer', Rule::exists('buyers', 'id')->whereNull('deleted_at')],
             'item_mappings' => ['nullable', 'array'],
-            'item_mappings.*' => ['required', 'integer', 'exists:products,id'],
+            'item_mappings.*' => ['required', 'integer', Rule::exists('products', 'id')->whereNull('deleted_at')],
             'new_buyer' => ['nullable', 'array'],
             'new_buyer.store_name' => ['required_with:new_buyer', 'string', 'max:255'],
             'new_buyer.owner_name' => ['required_with:new_buyer', 'string', 'max:255'],

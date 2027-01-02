@@ -54,7 +54,7 @@ class SalesOrderItem extends Model
     /** @return BelongsTo<Product, $this> */
     public function product(): BelongsTo
     {
-        return $this->belongsTo(Product::class);
+        return $this->belongsTo(Product::class)->withTrashed();
     }
 
     /** @return HasMany<StockReservation, $this> */

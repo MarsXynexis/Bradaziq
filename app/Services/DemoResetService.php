@@ -71,8 +71,8 @@ class DemoResetService
                 SalesOrder::query()->delete();
                 ProductAlias::query()->delete();
                 ProductPriceTier::query()->delete();
-                Product::query()->delete();
-                Buyer::query()->delete();
+                Product::withTrashed()->forceDelete();
+                Buyer::withTrashed()->forceDelete();
                 AuditLog::query()->delete();
 
                 if (Schema::hasTable('jobs')) {
@@ -142,7 +142,7 @@ class DemoResetService
 
                 if ($salesOrderMovements->isNotEmpty()) {
                     $productIds = $salesOrderMovements->keys()->map(fn ($id): int => (int) $id)->sort()->values()->all();
-                    $products = Product::query()
+                    $products = Product::withTrashed()
                         ->whereIn('id', $productIds)
                         ->orderBy('id')
                         ->lockForUpdate()

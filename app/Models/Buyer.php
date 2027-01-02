@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
 /**
@@ -19,10 +20,13 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $last_inbound_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property Carbon|null $deleted_at
  */
 #[Fillable(['store_name', 'owner_name', 'phone', 'address', 'channel', 'last_inbound_at'])]
 class Buyer extends Model
 {
+    use SoftDeletes;
+
     /** @return HasMany<SalesOrder, $this> */
     public function salesOrders(): HasMany
     {
