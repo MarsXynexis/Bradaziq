@@ -62,7 +62,7 @@ export default function AuditLogsIndex({
     useLiveReload({
         only: ['logs', 'actions', 'actors', 'recentAgentSteps', 'navCounts'],
         channelName: 'agent-feed',
-        intervalMs: 6000,
+        intervalMs: 30000,
     });
 
     const exportParams = new URLSearchParams();

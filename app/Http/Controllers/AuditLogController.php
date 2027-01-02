@@ -24,7 +24,7 @@ class AuditLogController extends Controller
         $query = AuditLog::query()->with('user:id,name,email,role')->latest('id');
         $this->applyFilters($query, $search, $action, $actor);
 
-        $logs = $query->paginate(200)->withQueryString()->through(fn (AuditLog $log): array => [
+        $logs = $query->paginate(50)->withQueryString()->through(fn (AuditLog $log): array => [
             'id' => $log->id,
             'actor_name' => $log->user->name ?? 'Sistem',
             'actor_role' => $log->user?->role->value,

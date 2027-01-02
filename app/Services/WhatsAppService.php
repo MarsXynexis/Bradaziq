@@ -12,6 +12,7 @@ use App\Models\SalesOrder;
 use App\Models\WaMessage;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 class WhatsAppService
@@ -128,18 +129,55 @@ class WhatsAppService
         }
 
         if ($this->isBaileys()) {
-            $optionsText = collect($limitedButtons)
+            $baileysButtons = array_map(
+                fn (array $btn): array => [
+                    'id' => $btn['id'],
+                    'title' => mb_substr($btn['title'], 0, 20),
+                ],
+                $limitedButtons,
+            );
+            $optionsText = collect($baileysButtons)
                 ->map(fn (array $btn): string => "- {$btn['title']}")
                 ->implode("\n");
             $textWithOptions = $optionsText !== ''
-                ? "{$body}\n\nBalas pesan ini dengan salah satu pilihan:\n{$optionsText}"
+                ? "{$body}\n\n*Balas pesan ini dengan salah satu pilihan:*\n{$optionsText}"
                 : $body;
+            $useButtons = (bool) config('services.baileys.use_buttons', true) && $baileysButtons !== [];
 
-            return $this->dispatchBaileys($buyer, $order, MessageType::INTERACTIVE, $textWithOptions, [
-                'to' => ltrim($buyer->phone, '+'),
-                'text' => $textWithOptions,
-                'buttons' => $limitedButtons,
-            ]);
+            if ($useButtons) {
+                return $this->dispatchBaileys(
+                    $buyer,
+                    $order,
+                    MessageType::INTERACTIVE,
+                    $body,
+                    [
+                        'to' => ltrim($buyer->phone, '+'),
+                        'text' => $body,
+                        'buttons' => $baileysButtons,
+                        'use_buttons' => true,
+                    ],
+                    [
+                        'to' => ltrim($buyer->phone, '+'),
+                        'text' => $body,
+                        'footer' => 'PasokIN ERP',
+                        'fallback_text' => $textWithOptions,
+                        'buttons' => $baileysButtons,
+                    ],
+                );
+            }
+
+            return $this->dispatchBaileys(
+                $buyer,
+                $order,
+                MessageType::INTERACTIVE,
+                $textWithOptions,
+                [
+                    'to' => ltrim($buyer->phone, '+'),
+                    'text' => $textWithOptions,
+                    'buttons' => $baileysButtons,
+                    'use_buttons' => false,
+                ],
+            );
         }
 
         if (! $this->isWithinServiceWindow($buyer)) {
@@ -215,6 +253,69 @@ class WhatsAppService
     }
 
     /**
+     * @param  array<int, string>  $templateParams
+     */
+    public function sendDocument(
+        Buyer $buyer,
+        string $caption,
+        string $localPath,
+        string $filename,
+        string $documentUrl,
+        ?SalesOrder $order = null,
+        ?string $templateFallback = null,
+        array $templateParams = [],
+        string $mimetype = 'application/pdf',
+        ?string $fallbackText = null,
+    ): WaMessage {
+        $metaInfo = [
+            'document_url' => $documentUrl,
+            'filename' => $filename,
+            'mimetype' => $mimetype,
+        ];
+
+        $resolvedFallbackText = $fallbackText;
+        if ($resolvedFallbackText === null) {
+            $resolvedFallbackText = ($documentUrl !== '' && ! str_contains($caption, $documentUrl))
+                ? "{$caption}\n\nUnduh Dokumen PDF:\n{$documentUrl}"
+                : $caption;
+        }
+
+        if ($buyer->channel === BuyerChannel::SIMULATOR) {
+            return $this->storeSimulatorMessage($buyer, $order, MessageType::DOCUMENT, $caption, $metaInfo);
+        }
+
+        if ($this->isBaileys()) {
+            $httpBody = [
+                'to' => ltrim($buyer->phone, '+'),
+                'text' => $caption,
+                'fallback_text' => $resolvedFallbackText,
+            ];
+
+            if (Storage::disk('local')->exists($localPath)) {
+                $bytes = Storage::disk('local')->get($localPath);
+                if (is_string($bytes) && $bytes !== '') {
+                    $httpBody['document'] = [
+                        'base64' => base64_encode($bytes),
+                        'mimetype' => $mimetype,
+                        'filename' => $filename,
+                    ];
+                }
+            }
+
+            return $this->dispatchBaileys(
+                $buyer,
+                $order,
+                MessageType::DOCUMENT,
+                $caption,
+                array_merge(['to' => ltrim($buyer->phone, '+'), 'text' => $caption], $metaInfo),
+                $httpBody,
+            );
+        }
+
+        return $this->sendText($buyer, $resolvedFallbackText, $order, $templateFallback, $templateParams);
+    }
+
+    /**
      * @param  array<string, mixed>|null  $payload
      */
     private function storeSimulatorMessage(
@@ -244,6 +345,7 @@ class WhatsAppService
 
     /**
      * @param  array<string, mixed>  $payload
+     * @param  array<string, mixed>|null  $httpBody
      */
     private function dispatchBaileys(
         Buyer $buyer,
@@ -251,6 +353,7 @@ class WhatsAppService
         MessageType $type,
         string $body,
         array $payload,
+        ?array $httpBody = null,
     ): WaMessage {
         $url = (string) config('services.baileys.url', 'http://127.0.0.1:3001');
         $secret = (string) config('services.baileys.secret', '');
@@ -259,7 +362,7 @@ class WhatsAppService
             /** @var Response $response */
             $response = Http::withHeaders(['X-Baileys-Secret' => $secret])
                 ->timeout(15)
-                ->post("{$url}/send", [
+                ->post("{$url}/send", $httpBody ?? [
                     'to' => ltrim($buyer->phone, '+'),
                     'text' => $body,
                 ]);

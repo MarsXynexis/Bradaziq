@@ -94,7 +94,7 @@ export default function ApprovalsIndex({
     useLiveReload({
         only: ['orders', 'flaggedCount', 'totalPending', 'navCounts'],
         channelName: 'agent-feed',
-        intervalMs: 5000,
+        intervalMs: 30000,
     });
 
     const totalQueueValue = orders.reduce(
@@ -216,7 +216,7 @@ export default function ApprovalsIndex({
                                     variant={active ? 'default' : 'ghost'}
                                     onClick={() => setFlagFilter(chip.key)}
                                     className={cn(
-                                        'h-8 rounded-[6px] px-3.5 text-xs font-medium',
+                                        'h-11 rounded-[6px] px-3.5 text-xs font-medium md:h-8',
                                         active
                                             ? 'bg-[#312E81] text-white hover:bg-[#1E1B4B] dark:bg-primary dark:text-primary-foreground'
                                             : 'text-muted-foreground hover:text-foreground',
@@ -452,7 +452,7 @@ export default function ApprovalsIndex({
                                         <Button
                                             asChild
                                             size="sm"
-                                            className="h-9 rounded-[8px] bg-primary px-4 text-xs font-medium text-primary-foreground hover:bg-[#1E1B4B] dark:hover:bg-primary/90"
+                                            className="h-11 rounded-[8px] bg-primary px-4 text-xs font-medium text-primary-foreground hover:bg-[#1E1B4B] md:h-9 dark:hover:bg-primary/90"
                                         >
                                             <Link href={`/orders/${order.id}`}>
                                                 Tinjau & Putuskan

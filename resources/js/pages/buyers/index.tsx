@@ -1,4 +1,4 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { Plus, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
@@ -13,6 +13,7 @@ import {
     Dialog,
     DialogContent,
     DialogDescription,
+    DialogFooter,
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
@@ -58,6 +59,8 @@ export default function BuyersIndex({ buyers, filters }: Props) {
     const [page, setPage] = useState(1);
     const [modalOpen, setModalOpen] = useState(false);
     const [editing, setEditing] = useState<BuyerRow | null>(null);
+    const [deletingBuyer, setDeletingBuyer] = useState<BuyerRow | null>(null);
+    const [deleting, setDeleting] = useState(false);
 
     const filteredBuyers = useMemo(() => {
         const q = search.trim().toLowerCase();
@@ -129,6 +132,18 @@ export default function BuyersIndex({ buyers, filters }: Props) {
                 onSuccess: () => setModalOpen(false),
             });
         }
+    };
+
+    const handleDelete = () => {
+        if (!deletingBuyer) {
+            return;
+        }
+        setDeleting(true);
+        router.delete(`/buyers/${deletingBuyer.id}`, {
+            preserveScroll: true,
+            onSuccess: () => setDeletingBuyer(null),
+            onFinish: () => setDeleting(false),
+        });
     };
 
     return (
@@ -313,6 +328,20 @@ export default function BuyersIndex({ buyers, filters }: Props) {
                                                     >
                                                         Ubah
                                                     </Button>
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="h-8 rounded-[6px] border-rose-200 text-xs font-medium text-rose-700 hover:bg-rose-50 hover:text-rose-800 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/40"
+                                                        aria-label={`Hapus ${buyer.store_name}`}
+                                                        onClick={() =>
+                                                            setDeletingBuyer(
+                                                                buyer,
+                                                            )
+                                                        }
+                                                    >
+                                                        Hapus
+                                                    </Button>
                                                 </div>
                                             </td>
                                         </tr>
@@ -435,6 +464,59 @@ export default function BuyersIndex({ buyers, filters }: Props) {
                             </Button>
                         </div>
                     </form>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog
+                open={deletingBuyer !== null}
+                onOpenChange={(open) => {
+                    if (!open && !deleting) {
+                        setDeletingBuyer(null);
+                    }
+                }}
+            >
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Hapus Mitra Pembeli</DialogTitle>
+                        <DialogDescription>
+                            {deletingBuyer && (
+                                <>
+                                    Mitra{' '}
+                                    <span className="font-semibold text-foreground">
+                                        {deletingBuyer.store_name}
+                                    </span>{' '}
+                                    (
+                                    <span className="font-mono text-xs text-foreground">
+                                        {deletingBuyer.phone}
+                                    </span>
+                                    ) akan dihapus dari daftar aktif. Riwayat
+                                    pesanan tetap tersimpan, dan penghapusan
+                                    dibatalkan otomatis bila mitra masih
+                                    memiliki pesanan aktif.
+                                </>
+                            )}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter className="pt-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            disabled={deleting}
+                            onClick={() => setDeletingBuyer(null)}
+                        >
+                            Batal
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="destructive"
+                            disabled={deleting}
+                            className="dark:text-destructive-foreground"
+                            onClick={handleDelete}
+                        >
+                            {deleting && <Spinner />}
+                            Hapus Mitra
+                        </Button>
+                    </DialogFooter>
                 </DialogContent>
             </Dialog>
         </>

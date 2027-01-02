@@ -4,9 +4,13 @@ namespace App\Services;
 
 use App\Models\Invoice;
 use App\Models\SalesOrder;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
+use Throwable;
 
 class MidtransService
 {
@@ -62,12 +66,13 @@ class MidtransService
             'credit_card' => [
                 'secure' => (bool) config('services.midtrans.is_3ds', true),
             ],
+            'callbacks' => [
+                'finish' => route('payment.finish'),
+            ],
         ];
 
         /** @var Response $response */
-        $response = Http::withBasicAuth($serverKey, '')
-            ->acceptJson()
-            ->timeout(15)
+        $response = $this->httpClient($serverKey)
             ->post("{$this->snapBaseUrl()}/transactions", $payload);
 
         if (! $response->successful()) {
@@ -90,18 +95,21 @@ class MidtransService
      */
     public function verifyWebhookSignature(array $payload): bool
     {
-        $serverKey = (string) config('services.midtrans.server_key', '');
+        $signatureSecret = (string) config('services.midtrans.signature_key', '');
+        $signingKey = $signatureSecret !== ''
+            ? $signatureSecret
+            : (string) config('services.midtrans.server_key', '');
         $orderId = isset($payload['order_id']) ? (string) $payload['order_id'] : '';
         $statusCode = isset($payload['status_code']) ? (string) $payload['status_code'] : '';
         // Keep exact raw string from payload (e.g. "100000.00") as Midtrans hashes that literal.
         $grossAmount = isset($payload['gross_amount']) ? (string) $payload['gross_amount'] : '';
         $signatureKey = isset($payload['signature_key']) ? (string) $payload['signature_key'] : '';
 
-        if ($serverKey === '' || $orderId === '' || $statusCode === '' || $grossAmount === '' || $signatureKey === '') {
+        if ($signingKey === '' || $orderId === '' || $statusCode === '' || $grossAmount === '' || $signatureKey === '') {
             return false;
         }
 
-        $expected = hash('sha512', $orderId.$statusCode.$grossAmount.$serverKey);
+        $expected = hash('sha512', $orderId.$statusCode.$grossAmount.$signingKey);
 
         return hash_equals($expected, $signatureKey);
     }
@@ -117,9 +125,7 @@ class MidtransService
         }
 
         /** @var Response $response */
-        $response = Http::withBasicAuth($serverKey, '')
-            ->acceptJson()
-            ->timeout(15)
+        $response = $this->httpClient($serverKey)
             ->get("{$this->apiBaseUrl()}/v2/{$orderId}/status");
 
         if (! $response->successful()) {
@@ -129,6 +135,20 @@ class MidtransService
         $json = $response->json();
 
         return is_array($json) ? $json : [];
+    }
+
+    private function httpClient(string $serverKey): PendingRequest
+    {
+        return Http::withBasicAuth($serverKey, '')
+            ->acceptJson()
+            ->timeout(15)
+            ->retry(
+                3,
+                800,
+                fn (Throwable $e, PendingRequest $request): bool => $e instanceof ConnectionException
+                    || ($e instanceof RequestException && $e->response->serverError()),
+                throw: false,
+            );
     }
 
     private function snapBaseUrl(): string

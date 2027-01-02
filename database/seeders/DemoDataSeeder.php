@@ -97,15 +97,24 @@ class DemoDataSeeder extends Seeder
 
         $buyers = [];
         foreach ($rows as [$storeName, $ownerName, $phone, $address]) {
-            $buyers[$phone] = Buyer::updateOrCreate(
-                ['phone' => $phone],
-                [
-                    'store_name' => $storeName,
-                    'owner_name' => $ownerName,
-                    'address' => $address,
-                    'channel' => BuyerChannel::SIMULATOR,
-                ],
-            );
+            $buyer = Buyer::query()->where('phone', $phone)->first()
+                ?? Buyer::withTrashed()->where('phone', $phone)->first()
+                ?? new Buyer(['phone' => $phone]);
+
+            $buyer->fill([
+                'store_name' => $storeName,
+                'owner_name' => $ownerName,
+                'address' => $address,
+                'channel' => BuyerChannel::SIMULATOR,
+            ]);
+
+            if ($buyer->trashed()) {
+                $buyer->restore();
+            } else {
+                $buyer->save();
+            }
+
+            $buyers[$phone] = $buyer;
         }
 
         return $buyers;
@@ -120,16 +129,23 @@ class DemoDataSeeder extends Seeder
         $products = [];
 
         foreach ($catalog as $row) {
-            $product = Product::updateOrCreate(
-                ['sku' => $row['sku']],
-                [
-                    'name' => $row['name'],
-                    'unit' => $row['unit'],
-                    'on_hand' => $row['on_hand'],
-                    'min_stock' => $row['min_stock'],
-                    'is_active' => true,
-                ],
-            );
+            $product = Product::query()->where('sku', $row['sku'])->first()
+                ?? Product::withTrashed()->where('sku', $row['sku'])->first()
+                ?? new Product(['sku' => $row['sku']]);
+
+            $product->fill([
+                'name' => $row['name'],
+                'unit' => $row['unit'],
+                'on_hand' => $row['on_hand'],
+                'min_stock' => $row['min_stock'],
+                'is_active' => true,
+            ]);
+
+            if ($product->trashed()) {
+                $product->restore();
+            } else {
+                $product->save();
+            }
 
             foreach ($row['tiers'] as [$minQty, $unitPrice]) {
                 ProductPriceTier::updateOrCreate(

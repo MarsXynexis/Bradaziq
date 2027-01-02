@@ -8,6 +8,7 @@ use App\Enums\AgentTrigger;
 use App\Enums\AnomalyFlag;
 use App\Enums\BuyerDecision;
 use App\Enums\BuyerDecisionSource;
+use App\Enums\OrderSource;
 use App\Enums\OrderStatus;
 use App\Enums\ToolTier;
 use App\Exceptions\AgentLimitExceededException;
@@ -20,6 +21,7 @@ use App\Services\InventoryService;
 use App\Services\OrderDecisionService;
 use App\Services\PricingService;
 use App\Services\ProductMatcherService;
+use App\Services\WhatsAppMessageFormatter;
 use App\Services\WhatsAppService;
 use Closure;
 use Illuminate\Support\Carbon;
@@ -54,6 +56,7 @@ class FulfillmentToolRegistry
         private InventoryService $inventory,
         private PricingService $pricing,
         private WhatsAppService $whatsapp,
+        private WhatsAppMessageFormatter $formatter,
         private OrderDecisionService $decisions,
         private AgentStepRecorder $steps,
     ) {}
@@ -97,6 +100,7 @@ class FulfillmentToolRegistry
                     if (
                         $ctx->trigger === AgentTrigger::NEW_ORDER
                         && $ctx->order->raw_file_path === null
+                        && in_array($ctx->order->source, [OrderSource::WA_WEBHOOK, OrderSource::SIMULATOR], true)
                         && count($result['items']) === 0
                     ) {
                         $ctx->noOrderItemsFound = true;
@@ -1183,29 +1187,7 @@ class FulfillmentToolRegistry
     {
         $order->loadMissing('items.product', 'buyer');
         $hasBackorder = $order->items->contains(fn (SalesOrderItem $item): bool => $item->backorder_qty > 0);
-        $lines = [
-            "Konfirmasi Pesanan {$order->order_code} (Rev. {$order->revision})",
-            'Mohon periksa rincian berikut:',
-            '',
-        ];
-
-        foreach ($order->items as $item) {
-            $name = $item->product->name ?? $item->raw_name;
-            $unit = $item->product->unit ?? ($item->raw_unit ?? 'unit');
-            $unitPrice = number_format($item->unit_price, 0, ',', '.');
-            $subtotal = number_format($item->subtotal, 0, ',', '.');
-
-            $stockNote = $item->backorder_qty > 0
-                ? "tersedia {$item->fulfillable_qty} {$unit}, kurang {$item->backorder_qty} {$unit}"
-                : "tersedia penuh {$item->fulfillable_qty} {$unit}";
-
-            $lines[] = "- {$name}: pesan {$item->requested_qty} {$unit} ({$stockNote}) | estimasi Rp{$unitPrice}/{$unit} | subtotal Rp{$subtotal}";
-        }
-
-        $totalFormatted = number_format($order->total_amount, 0, ',', '.');
-        $lines[] = '';
-        $lines[] = "Total Sementara: Rp{$totalFormatted}";
-        $lines[] = 'Catatan: Harga di atas bersifat estimasi, final setelah verifikasi Manajer.';
+        $body = $this->formatter->orderConfirmation($order);
 
         $buttons = $hasBackorder
             ? [
@@ -1220,7 +1202,7 @@ class FulfillmentToolRegistry
 
         /** @var Buyer $buyer */
         $buyer = $order->buyer;
-        $message = $this->whatsapp->sendInteractiveButtons($buyer, implode("\n", $lines), $buttons, $order);
+        $message = $this->whatsapp->sendInteractiveButtons($buyer, $body, $buttons, $order);
 
         $order->status = OrderStatus::AWAITING_BUYER;
         $order->confirm_expires_at = Carbon::now()->addHours(max(1, (int) config('erp.order_confirm_expiry_hours', 24)));

@@ -6,6 +6,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DemoSettingsController;
 use App\Http\Controllers\DocumentDownloadController;
 use App\Http\Controllers\InventoryController;
+use App\Http\Controllers\PaymentReturnController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\SalesOrderController;
 use App\Http\Controllers\SimulatorController;
@@ -13,6 +14,9 @@ use App\Http\Controllers\WebhookController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
+Route::get('payment/finish', PaymentReturnController::class)
+    ->middleware('throttle:20,1')
+    ->name('payment.finish');
 
 Route::prefix('webhooks')->name('webhooks.')->group(function () {
     Route::get('whatsapp', [WebhookController::class, 'verifyWhatsApp'])->name('whatsapp.verify');
@@ -23,6 +27,7 @@ Route::prefix('webhooks')->name('webhooks.')->group(function () {
 
 Route::middleware('signed')->prefix('documents')->name('documents.')->group(function () {
     Route::get('invoices/{invoice}', [DocumentDownloadController::class, 'invoice'])->name('invoice');
+    Route::get('receipts/{invoice}', [DocumentDownloadController::class, 'receipt'])->name('receipt');
     Route::get('delivery-orders/{deliveryOrder}', [DocumentDownloadController::class, 'deliveryOrder'])->name('delivery-order');
 });
 
@@ -40,6 +45,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('orders/{salesOrder}/rerun', [SalesOrderController::class, 'rerun'])->middleware('throttle:10,1')->name('orders.rerun');
     Route::post('orders/{salesOrder}/approve', [SalesOrderController::class, 'approve'])->name('orders.approve');
     Route::post('orders/{salesOrder}/reject', [SalesOrderController::class, 'reject'])->name('orders.reject');
+    Route::post('orders/{salesOrder}/cancel', [SalesOrderController::class, 'cancel'])->name('orders.cancel');
     Route::post('orders/{salesOrder}/simulate-payment', [SalesOrderController::class, 'simulatePayment'])->name('orders.simulate-payment');
     Route::post('orders/{salesOrder}/ship', [SalesOrderController::class, 'ship'])->name('orders.ship');
     Route::post('orders/{salesOrder}/messages', [SalesOrderController::class, 'sendMessage'])->middleware('throttle:20,1')->name('orders.messages.send');
@@ -51,12 +57,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('goods-receipts', [InventoryController::class, 'storeGoodsReceipt'])->name('goods-receipts.store');
     Route::post('inventory/products/{product}/adjust', [InventoryController::class, 'adjustStock'])->name('inventory.adjust');
 
-    Route::resource('products', ProductController::class)->except(['show', 'destroy']);
+    Route::resource('products', ProductController::class)->except(['show']);
 
     Route::get('buyers', [BuyerController::class, 'index'])->name('buyers.index');
     Route::post('buyers', [BuyerController::class, 'store'])->name('buyers.store');
     Route::get('buyers/{buyer}', [BuyerController::class, 'show'])->name('buyers.show');
     Route::put('buyers/{buyer}', [BuyerController::class, 'update'])->name('buyers.update');
+    Route::delete('buyers/{buyer}', [BuyerController::class, 'destroy'])->name('buyers.destroy');
 
     Route::get('audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
     Route::get('audit-logs/export', [AuditLogController::class, 'export'])->name('audit-logs.export');

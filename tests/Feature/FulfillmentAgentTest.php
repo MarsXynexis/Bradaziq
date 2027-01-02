@@ -278,7 +278,7 @@ test('orchestrator runs end-to-end partial stock order via Prism Gemini HTTP loo
         ->and($oil->on_hand)->toBe($oilOnHandBefore)
         ->and($oil->reservedQty())->toBe(25)
         ->and($oil->availableQty())->toBe($oilOnHandBefore - 25)
-        ->and($waOut->body)->toContain('estimasi, final setelah verifikasi')
+        ->and($waOut->body)->toContain('estimasi dan final setelah verifikasi')
         ->and($waOut->payload['buttons'] ?? [])->toHaveCount(3);
 
     $steps = AgentStep::query()->where('agent_run_id', $run->id)->orderBy('step_no')->get();
@@ -1011,4 +1011,34 @@ test('orchestrator marks order AGENT_FAILED when LLM exits without saving a draf
     expect($order->fresh()->status)->toBe(OrderStatus::AGENT_FAILED)
         ->and($run->status)->toBe(AgentRunStatus::FAILED)
         ->and(AgentStep::query()->where('sales_order_id', $order->id)->where('tool_name', 'incomplete_run_guard')->exists())->toBeTrue();
+});
+
+test('manual PASTE order with zero extracted items is not deleted and transitions to AGENT_FAILED', function () {
+    $buyer = Buyer::query()->firstOrFail();
+    $order = SalesOrder::create([
+        'order_code' => 'SO-PASTE-EMPTY-01',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::PASTE,
+        'raw_text' => 'catatan kosong tanpa item',
+        'status' => OrderStatus::RECEIVED,
+        'revision' => 1,
+        'total_amount' => 0,
+    ]);
+
+    Http::fake([
+        'generativelanguage.googleapis.com/*' => Http::sequence()
+            ->push(geminiFunctionCallResponse('extract_order_entities', []))
+            ->push(geminiTextResponse(json_encode([
+                'buyer_hint' => null,
+                'items' => [],
+                'notes' => 'Tidak ada item terdeteksi',
+            ]), 80, 30))
+            ->push(geminiTextResponse('Tidak ditemukan item pesanan.')),
+    ]);
+
+    $run = app(FulfillmentAgentOrchestrator::class)->run($order, AgentTrigger::NEW_ORDER);
+
+    expect($order->fresh())->not->toBeNull()
+        ->and($order->fresh()->status)->toBe(OrderStatus::AGENT_FAILED)
+        ->and($run->status)->toBe(AgentRunStatus::FAILED);
 });

@@ -3,12 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Enums\AliasSource;
+use App\Enums\OrderStatus;
 use App\Models\Product;
 use App\Models\ProductAlias;
 use App\Models\ProductPriceTier;
+use App\Models\User;
+use App\Services\AuditService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -137,6 +141,55 @@ class ProductController extends Controller
             ->with('success', "Produk {$product->name} berhasil diperbarui.");
     }
 
+    public function destroy(Request $request, Product $product, AuditService $audit): RedirectResponse
+    {
+        Gate::authorize('delete', $product);
+
+        $activeStatuses = [
+            OrderStatus::RECEIVED,
+            OrderStatus::PROCESSING,
+            OrderStatus::NEEDS_REVIEW,
+            OrderStatus::AGENT_FAILED,
+            OrderStatus::AWAITING_BUYER,
+            OrderStatus::PENDING_APPROVAL,
+            OrderStatus::AWAITING_PAYMENT,
+            OrderStatus::PAID,
+            OrderStatus::WAITING_STOCK,
+        ];
+
+        $hasActiveOrders = $product->salesOrderItems()
+            ->whereHas('salesOrder', fn ($q) => $q->whereIn('status', $activeStatuses))
+            ->exists();
+
+        if ($product->activeReservations()->exists() || $hasActiveOrders) {
+            return back()->with('error', "Produk {$product->name} tidak dapat dihapus karena masih digunakan pada pesanan aktif atau memiliki stok terpesan.");
+        }
+
+        /** @var User $actor */
+        $actor = $request->user();
+        $wasActive = $product->is_active;
+
+        DB::transaction(function () use ($product, $audit, $actor, $wasActive): void {
+            $product->is_active = false;
+            $product->save();
+            $product->delete();
+
+            $audit->log(
+                $actor,
+                'product.deleted',
+                'product',
+                $product->id,
+                ['sku' => $product->sku, 'name' => $product->name, 'is_active' => $wasActive],
+                ['is_active' => false],
+                "Produk {$product->name} dihapus",
+            );
+        });
+
+        return redirect()
+            ->route('products.index')
+            ->with('success', "Produk {$product->name} berhasil dihapus.");
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -147,7 +200,7 @@ class ProductController extends Controller
                 'required',
                 'string',
                 'max:64',
-                Rule::unique('products', 'sku')->ignore($product?->id),
+                Rule::unique('products', 'sku')->ignore($product?->id)->whereNull('deleted_at'),
             ],
             'name' => ['required', 'string', 'max:255'],
             'unit' => ['required', 'string', 'max:32'],

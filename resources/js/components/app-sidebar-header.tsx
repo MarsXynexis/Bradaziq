@@ -31,6 +31,7 @@ export function AppSidebarHeader({
     breadcrumbs?: BreadcrumbItemType[];
 }) {
     const { navCounts } = usePage<{ navCounts?: NavCounts | null }>().props;
+    const [poMenuOpen, setPoMenuOpen] = useState(false);
     const [poModalOpen, setPoModalOpen] = useState(false);
     const [poModalMode, setPoModalMode] = useState<'upload' | 'paste'>(
         'upload',
@@ -89,8 +90,9 @@ export function AppSidebarHeader({
     ];
 
     const openPoModal = (mode: 'upload' | 'paste') => {
+        setPoMenuOpen(false);
         setPoModalMode(mode);
-        setPoModalOpen(true);
+        requestAnimationFrame(() => setPoModalOpen(true));
     };
 
     return (
@@ -98,19 +100,22 @@ export function AppSidebarHeader({
             <header className="sticky top-0 z-20 flex h-[56px] shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-4 md:px-6">
                 <div className="flex min-w-0 items-center gap-2">
                     <SidebarTrigger
-                        className="-ml-1 md:hidden"
+                        className="-ml-1 size-11 md:hidden"
                         aria-label="Buka atau tutup menu navigasi"
                     />
                     <Breadcrumbs breadcrumbs={breadcrumbs} />
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2.5">
-                    <DropdownMenu>
+                    <DropdownMenu
+                        open={poMenuOpen}
+                        onOpenChange={setPoMenuOpen}
+                    >
                         <DropdownMenuTrigger asChild>
                             <Button
                                 type="button"
                                 size="sm"
-                                className="h-8 gap-1.5 rounded-[6px] bg-[#312e81] px-3 text-xs font-medium text-white hover:bg-[#1e1b4b] dark:bg-primary dark:text-primary-foreground"
+                                className="h-11 gap-1.5 rounded-[6px] bg-[#312e81] px-3 text-xs font-medium text-white hover:bg-[#1e1b4b] md:h-8 dark:bg-primary dark:text-primary-foreground"
                             >
                                 <Plus className="size-3.5" aria-hidden="true" />
                                 Input Pesanan
@@ -122,7 +127,7 @@ export function AppSidebarHeader({
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-52">
                             <DropdownMenuItem
-                                onClick={() => openPoModal('upload')}
+                                onSelect={() => openPoModal('upload')}
                             >
                                 <Upload
                                     className="mr-2 size-4 text-muted-foreground"
@@ -131,7 +136,7 @@ export function AppSidebarHeader({
                                 Unggah Nota (PDF/Foto)
                             </DropdownMenuItem>
                             <DropdownMenuItem
-                                onClick={() => openPoModal('paste')}
+                                onSelect={() => openPoModal('paste')}
                             >
                                 <FileText
                                     className="mr-2 size-4 text-muted-foreground"
@@ -149,7 +154,7 @@ export function AppSidebarHeader({
                                 variant="outline"
                                 size="icon"
                                 aria-label={`Notifikasi (${totalNotifications})`}
-                                className="relative size-8 rounded-[6px] border-border bg-card"
+                                className="relative size-11 rounded-[6px] border-border bg-card md:size-8"
                             >
                                 <Bell className="size-4" aria-hidden="true" />
                                 {totalNotifications > 0 && (

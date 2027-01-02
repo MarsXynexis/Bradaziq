@@ -45,7 +45,7 @@ class WaMessage extends Model
     /** @return BelongsTo<Buyer, $this> */
     public function buyer(): BelongsTo
     {
-        return $this->belongsTo(Buyer::class);
+        return $this->belongsTo(Buyer::class)->withTrashed();
     }
 
     /** @return BelongsTo<SalesOrder, $this> */

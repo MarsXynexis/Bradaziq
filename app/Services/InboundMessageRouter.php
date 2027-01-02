@@ -26,6 +26,7 @@ class InboundMessageRouter
         private InboundIntentClassifier $classifier,
         private AvailabilityInquiryService $availability,
         private WhatsAppService $whatsapp,
+        private WhatsAppMessageFormatter $formatter,
     ) {}
 
     /**
@@ -123,6 +124,12 @@ class InboundMessageRouter
             ]);
 
             RunFulfillmentAgent::dispatch($activeOrder->id, AgentTrigger::BUYER_REPLY, $text);
+
+            $this->whatsapp->sendText(
+                $buyer,
+                $this->formatter->buyerReplyReceived($activeOrder),
+                $activeOrder,
+            );
 
             return [
                 'duplicate' => false,
@@ -230,6 +237,14 @@ class InboundMessageRouter
         ]);
 
         RunFulfillmentAgent::dispatch($newOrder->id, AgentTrigger::NEW_ORDER);
+
+        if ($buyer instanceof Buyer) {
+            $this->whatsapp->sendText(
+                $buyer,
+                $this->formatter->orderReceived($newOrder),
+                $newOrder,
+            );
+        }
 
         return [
             'duplicate' => false,

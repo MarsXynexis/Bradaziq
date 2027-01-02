@@ -1,5 +1,5 @@
 import { Head, router } from '@inertiajs/react';
-import { CircleCheck, RotateCcw, Trash2, TriangleAlert, X } from 'lucide-react';
+import { CircleCheck, RotateCcw, Trash2, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { PillBadge } from '@/components/erp/status-badge';
@@ -202,8 +202,11 @@ export default function DemoSettings({
                             <div className="space-y-2.5 rounded-[10px] border border-border bg-muted/40 p-3">
                                 <div className="relative overflow-hidden rounded-[10px] border border-border bg-card px-3.5 py-3 shadow-xs">
                                     <div className="flex items-start gap-3">
-                                        <span className="flex size-8 shrink-0 items-center justify-center rounded-[8px] border border-[#A7F3D0] bg-[#ECFDF5] text-[#059669]">
-                                            <CircleCheck className="size-4" />
+                                        <span className="flex size-8 shrink-0 items-center justify-center rounded-[8px] border border-[#A7F3D0] bg-[#ECFDF5] text-[#059669] dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-400">
+                                            <CircleCheck
+                                                className="size-4"
+                                                aria-hidden="true"
+                                            />
                                         </span>
                                         <div className="min-w-0 flex-1">
                                             <p className="text-xs font-semibold text-foreground">
@@ -214,16 +217,18 @@ export default function DemoSettings({
                                                 terbit.
                                             </p>
                                         </div>
-                                        <X className="size-3.5 text-muted-foreground" />
                                     </div>
-                                    <div className="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-[#ECFDF5]">
-                                        <div className="h-full w-3/4 bg-[#059669]" />
+                                    <div className="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-[#ECFDF5] dark:bg-emerald-950/60">
+                                        <div className="h-full w-3/4 bg-[#059669] dark:bg-emerald-400" />
                                     </div>
                                 </div>
                                 <div className="relative overflow-hidden rounded-[10px] border border-border bg-card px-3.5 py-3 shadow-xs">
                                     <div className="flex items-start gap-3">
-                                        <span className="flex size-8 shrink-0 items-center justify-center rounded-[8px] border border-[#FCD34D] bg-[#FFFBEB] text-[#D97706]">
-                                            <TriangleAlert className="size-4" />
+                                        <span className="flex size-8 shrink-0 items-center justify-center rounded-[8px] border border-[#FCD34D] bg-[#FFFBEB] text-[#D97706] dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-400">
+                                            <TriangleAlert
+                                                className="size-4"
+                                                aria-hidden="true"
+                                            />
                                         </span>
                                         <div className="min-w-0 flex-1">
                                             <p className="text-xs font-semibold text-foreground">
@@ -235,10 +240,9 @@ export default function DemoSettings({
                                                 karton.
                                             </p>
                                         </div>
-                                        <X className="size-3.5 text-muted-foreground" />
                                     </div>
-                                    <div className="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-[#FFFBEB]">
-                                        <div className="h-full w-3/5 bg-[#D97706]" />
+                                    <div className="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-[#FFFBEB] dark:bg-amber-950/60">
+                                        <div className="h-full w-3/5 bg-[#D97706] dark:bg-amber-400" />
                                     </div>
                                 </div>
                             </div>

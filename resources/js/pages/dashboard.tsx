@@ -92,7 +92,7 @@ export default function Dashboard({
             'navCounts',
         ],
         channelName: 'agent-feed',
-        intervalMs: 5000,
+        intervalMs: 30000,
     });
     const kpis = [
         {
@@ -204,7 +204,7 @@ export default function Dashboard({
                             asChild
                             variant="outline"
                             size="sm"
-                            className="h-8 shrink-0 rounded-[6px] text-xs font-medium"
+                            className="h-11 shrink-0 rounded-[6px] text-xs font-medium md:h-8"
                         >
                             <Link href="/approvals">Lihat Semua</Link>
                         </Button>
@@ -296,7 +296,7 @@ export default function Dashboard({
                                                     }
                                                     size="sm"
                                                     className={cn(
-                                                        'h-8 rounded-[6px] px-3.5 text-xs font-medium',
+                                                        'h-11 rounded-[6px] px-3.5 text-xs font-medium md:h-8',
                                                         idx === 0 &&
                                                             'bg-[#312E81] text-white hover:bg-[#1E1B4B] dark:bg-primary dark:text-primary-foreground',
                                                     )}
@@ -393,7 +393,7 @@ export default function Dashboard({
                                                     asChild
                                                     variant="outline"
                                                     size="sm"
-                                                    className="h-8 shrink-0 rounded-[6px] text-xs font-medium"
+                                                    className="h-11 shrink-0 rounded-[6px] text-xs font-medium md:h-8"
                                                 >
                                                     <Link href={actionHref}>
                                                         {actionLabel}
@@ -426,7 +426,7 @@ export default function Dashboard({
                                         asChild
                                         variant="outline"
                                         size="sm"
-                                        className="h-8 shrink-0 rounded-[6px] text-xs font-medium"
+                                        className="h-11 shrink-0 rounded-[6px] text-xs font-medium md:h-8"
                                     >
                                         <Link href="/orders?status=WAITING_STOCK">
                                             Buka
@@ -448,7 +448,7 @@ export default function Dashboard({
                                         asChild
                                         variant="outline"
                                         size="sm"
-                                        className="h-8 shrink-0 rounded-[6px] text-xs font-medium"
+                                        className="h-11 shrink-0 rounded-[6px] text-xs font-medium md:h-8"
                                     >
                                         <Link href="/orders?status=NEEDS_REVIEW">
                                             Buka
@@ -469,7 +469,7 @@ export default function Dashboard({
                                         asChild
                                         variant="outline"
                                         size="sm"
-                                        className="h-8 shrink-0 rounded-[6px] text-xs font-medium"
+                                        className="h-11 shrink-0 rounded-[6px] text-xs font-medium md:h-8"
                                     >
                                         <Link href="/orders?status=AWAITING_BUYER">
                                             Buka
@@ -494,7 +494,7 @@ export default function Dashboard({
                                 asChild
                                 variant="outline"
                                 size="sm"
-                                className="h-8 shrink-0 rounded-[6px] text-xs font-medium"
+                                className="h-11 shrink-0 rounded-[6px] text-xs font-medium md:h-8"
                             >
                                 <Link href="/inventory">
                                     Input Barang Masuk

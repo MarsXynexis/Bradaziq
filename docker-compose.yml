@@ -10,6 +10,9 @@ x-app-common: &app-common
         REVERB_PORT: 8080
         REVERB_SCHEME: http
         BAILEYS_GATEWAY_URL: http://wa-gateway:3001
+    dns:
+        - 1.1.1.1
+        - 8.8.8.8
     networks:
         - erp_net
 
@@ -106,6 +109,9 @@ services:
             BAILEYS_PORT: 3001
             BAILEYS_GATEWAY_SECRET: ${BAILEYS_GATEWAY_SECRET:-local-baileys-secret}
             LARAVEL_WEBHOOK_URL: http://caddy:8081/webhooks/baileys
+        dns:
+            - 1.1.1.1
+            - 8.8.8.8
         volumes:
             - wa_gateway_auth:/app/auth_info
         depends_on:

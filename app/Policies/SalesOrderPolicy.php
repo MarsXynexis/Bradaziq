@@ -52,6 +52,11 @@ class SalesOrderPolicy
         return $user->isManager();
     }
 
+    public function cancel(User $user, SalesOrder $salesOrder): bool
+    {
+        return true;
+    }
+
     public function adjustApprovedQty(User $user, SalesOrder $salesOrder): bool
     {
         return $user->isManager();

@@ -45,6 +45,7 @@ return [
     'baileys' => [
         'url' => rtrim((string) env('BAILEYS_GATEWAY_URL', 'http://127.0.0.1:3001'), '/'),
         'secret' => env('BAILEYS_GATEWAY_SECRET', 'local-baileys-secret'),
+        'use_buttons' => filter_var(env('BAILEYS_USE_BUTTONS', true), FILTER_VALIDATE_BOOLEAN),
     ],
 
     'meta_wa' => [
@@ -57,6 +58,7 @@ return [
 
     'midtrans' => [
         'server_key' => env('MIDTRANS_SERVER_KEY', ''),
+        'signature_key' => env('MIDTRANS_SIGNATURE_KEY', ''),
         'client_key' => env('MIDTRANS_CLIENT_KEY', ''),
         'is_production' => (bool) env('MIDTRANS_IS_PRODUCTION', false),
         'is_sanitized' => (bool) env('MIDTRANS_IS_SANITIZED', true),

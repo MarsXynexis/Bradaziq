@@ -29,6 +29,7 @@ class FulfillmentService
         private PdfDocumentService $pdf,
         private MidtransService $midtrans,
         private WhatsAppService $whatsapp,
+        private WhatsAppMessageFormatter $formatter,
         private AuditService $audit,
         private AgentStepRecorder $steps,
     ) {}
@@ -197,7 +198,7 @@ class FulfillmentService
         );
 
         $startPdf = hrtime(true);
-        $this->pdf->generateInvoicePdf($invoice);
+        $invoicePath = $this->pdf->generateInvoicePdf($invoice);
         $invoiceUrl = $this->pdf->signedInvoiceUrl($invoice);
         $this->steps->record(
             $lockedOrder,
@@ -247,24 +248,26 @@ class FulfillmentService
 
         if ($lockedOrder->buyer !== null) {
             $formattedTotal = number_format($invoice->amount, 0, ',', '.');
-            $lines = [
-                "Pesanan {$lockedOrder->order_code} telah disetujui.",
-                "No. Invoice: {$invoice->invoice_no}",
-                "Total Tagihan: Rp{$formattedTotal}",
-            ];
+            $invoiceCaption = $this->formatter->orderApprovedInvoiceCaption($lockedOrder, $invoice, $adjustmentNotes);
+            $invoiceFallback = $this->formatter->orderApprovedInvoiceFallback($lockedOrder, $invoice, $invoiceUrl, $adjustmentNotes);
 
-            if ($adjustmentNotes !== []) {
-                $lines[] = 'Penyesuaian kuantitas: '.implode('; ', $adjustmentNotes);
-            }
-
-            $lines[] = "Unduh Invoice PDF: {$invoiceUrl}";
-            $lines[] = $paymentUrl !== null
-                ? "Tautan Pembayaran (berlaku {$expiryHours} jam): {$paymentUrl}"
-                : 'Tautan pembayaran sedang diproses, mohon tunggu informasi lanjutan.';
-
-            $message = $this->whatsapp->sendText(
+            $invoiceMessage = $this->whatsapp->sendDocument(
                 $lockedOrder->buyer,
-                implode("\n", $lines),
+                $invoiceCaption,
+                $invoicePath,
+                "{$invoice->invoice_no}.pdf",
+                $invoiceUrl,
+                $lockedOrder,
+                'order_payment_link',
+                [$invoice->invoice_no, "Rp{$formattedTotal}", $paymentUrl ?? $invoiceUrl],
+                'application/pdf',
+                $invoiceFallback,
+            );
+
+            $paymentBody = $this->formatter->paymentLinkMessage($expiryHours, $paymentUrl);
+            $paymentMessage = $this->whatsapp->sendText(
+                $lockedOrder->buyer,
+                $paymentBody,
                 $lockedOrder,
                 'order_payment_link',
                 [$invoice->invoice_no, "Rp{$formattedTotal}", $paymentUrl ?? $invoiceUrl],
@@ -276,8 +279,12 @@ class FulfillmentService
                 AgentStepStatus::SUCCESS,
                 toolName: 'send_whatsapp_message',
                 toolTier: ToolTier::EXECUTE,
-                outputSummary: "Invoice dikirim ke {$lockedOrder->buyer->store_name} ({$message->status->value}).",
-                outputJson: ['wa_message_id' => $message->id, 'status' => $message->status->value],
+                outputSummary: "Invoice PDF & tautan pembayaran dikirim ke {$lockedOrder->buyer->store_name} ({$invoiceMessage->status->value}).",
+                outputJson: [
+                    'wa_message_id' => $invoiceMessage->id,
+                    'status' => $invoiceMessage->status->value,
+                    'payment_link_message_id' => $paymentMessage->id,
+                ],
                 actor: $manager,
             );
         }
@@ -348,7 +355,7 @@ class FulfillmentService
                 // Keep internal rejection reasons private per BR-12.
                 $this->whatsapp->sendText(
                     $lockedOrder->buyer,
-                    "Mohon maaf, pesanan {$lockedOrder->order_code} belum dapat kami proses saat ini. Silakan hubungi tim kami untuk bantuan lebih lanjut.",
+                    $this->formatter->orderRejected($lockedOrder),
                     $lockedOrder,
                 );
             }
@@ -575,7 +582,6 @@ class FulfillmentService
 
         $startPdf = hrtime(true);
         $this->pdf->generateDeliveryOrderPdf($deliveryOrder);
-        $doUrl = $this->pdf->signedDeliveryOrderUrl($deliveryOrder);
         $this->steps->record(
             $order,
             AgentStepKind::SYSTEM_ACTION,
@@ -588,27 +594,70 @@ class FulfillmentService
             actor: $actor,
         );
 
-        $order->loadMissing('buyer');
-        if ($order->buyer !== null) {
-            $body = "Pembayaran diterima{$demoTag} untuk pesanan {$order->order_code}.\nNo. DO: {$deliveryOrder->do_no}\nUnduh Surat Jalan: {$doUrl}";
-            $message = $this->whatsapp->sendText(
-                $order->buyer,
-                $body,
-                $order,
-                'payment_received',
-                [$order->order_code, $deliveryOrder->do_no, $doUrl],
-            );
+        $order->loadMissing('buyer', 'invoice');
+        $paidInvoice = $order->invoice;
+
+        if ($paidInvoice instanceof Invoice) {
+            $startReceipt = hrtime(true);
+            $paidInvoice->loadMissing('payments');
+            $receiptPath = $this->pdf->generateReceiptPdf($paidInvoice);
+            $receiptNo = $this->pdf->receiptNumber($paidInvoice);
+            $receiptUrl = $this->pdf->signedReceiptUrl($paidInvoice);
 
             $this->steps->record(
                 $order,
                 AgentStepKind::SYSTEM_ACTION,
                 AgentStepStatus::SUCCESS,
-                toolName: 'send_whatsapp_message',
+                toolName: 'generate_receipt_pdf',
                 toolTier: ToolTier::EXECUTE,
-                outputSummary: "Notifikasi lunas & DO dikirim ({$message->status->value}).",
-                outputJson: ['wa_message_id' => $message->id, 'status' => $message->status->value],
+                outputSummary: "Kwitansi {$receiptNo} diterbitkan.",
+                outputJson: ['receipt_no' => $receiptNo, 'pdf_path' => $receiptPath],
+                durationMs: (int) ((hrtime(true) - $startReceipt) / 1_000_000),
                 actor: $actor,
             );
+
+            if ($order->buyer !== null) {
+                $receiptCaption = $this->formatter->paymentReceivedReceiptCaption(
+                    $order,
+                    $receiptNo,
+                    $paidInvoice->amount,
+                    $isDemo,
+                );
+                $receiptFallback = $this->formatter->paymentReceivedReceiptFallback(
+                    $order,
+                    $receiptNo,
+                    $paidInvoice->amount,
+                    $receiptUrl,
+                    $isDemo,
+                );
+
+                $receiptMessage = $this->whatsapp->sendDocument(
+                    $order->buyer,
+                    $receiptCaption,
+                    $receiptPath,
+                    "{$receiptNo}.pdf",
+                    $receiptUrl,
+                    $order,
+                    'payment_received',
+                    [$order->order_code, $receiptNo, $receiptUrl],
+                    'application/pdf',
+                    $receiptFallback,
+                );
+
+                $this->steps->record(
+                    $order,
+                    AgentStepKind::SYSTEM_ACTION,
+                    AgentStepStatus::SUCCESS,
+                    toolName: 'send_whatsapp_message',
+                    toolTier: ToolTier::EXECUTE,
+                    outputSummary: "Kwitansi {$receiptNo} & info menunggu status pengiriman dikirim ({$receiptMessage->status->value}).",
+                    outputJson: [
+                        'wa_message_id' => $receiptMessage->id,
+                        'status' => $receiptMessage->status->value,
+                    ],
+                    actor: $actor,
+                );
+            }
         }
 
         return $order->load('items.product', 'invoice', 'deliveryOrder', 'buyer');
@@ -654,7 +703,7 @@ class FulfillmentService
             if ($order->buyer !== null) {
                 $this->whatsapp->sendText(
                     $order->buyer,
-                    "Pesanan {$order->order_code} telah kedaluwarsa ({$reason}). Reservasi stok telah dilepas.",
+                    $this->formatter->orderExpired($order, $reason),
                     $order,
                     'order_expired',
                     [$order->order_code, $reason],
@@ -712,7 +761,7 @@ class FulfillmentService
             $doNo = $lockedOrder->deliveryOrder->do_no ?? '-';
             $this->whatsapp->sendText(
                 $lockedOrder->buyer,
-                "Pesanan {$lockedOrder->order_code} (DO {$doNo}) telah dikirim dari gudang.",
+                $this->formatter->orderShipped($lockedOrder, $doNo),
                 $lockedOrder,
                 'order_shipped',
                 [$lockedOrder->order_code, $doNo],

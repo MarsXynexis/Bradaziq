@@ -32,11 +32,13 @@ use App\Services\BackorderAllocator;
 use App\Services\DemoResetService;
 use App\Services\FulfillmentService;
 use App\Services\InventoryService;
+use App\Services\MidtransService;
 use App\Services\PdfDocumentService;
 use App\Services\PricingService;
 use App\Services\ProductMatcherService;
 use App\Services\WhatsAppService;
 use Database\Seeders\DemoDataSeeder;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -250,7 +252,11 @@ test('fulfillment approve enforces manager role, BR-11, idempotency, PDF signed 
         ->and(Storage::disk('local')->exists($invoice->pdf_path))->toBeTrue();
 
     // BR-11: buyer invoice message contains the adjustment reason.
-    $waOut = WaMessage::query()->where('sales_order_id', $order->id)->latest('id')->firstOrFail();
+    $waOut = WaMessage::query()
+        ->where('sales_order_id', $order->id)
+        ->where('direction', 'OUT')
+        ->orderBy('id')
+        ->firstOrFail();
     expect($waOut->body)->toContain('Alokasi gudang terbatas');
 
     // Signed URL downloads 200; unsigned URL returns 403.
@@ -597,4 +603,39 @@ test('approveOrder succeeds with FALLBACK message when Meta rejects unlisted num
     expect($approved->status)->toBe(OrderStatus::AWAITING_PAYMENT)
         ->and($outbound->status)->toBe(MessageStatus::FALLBACK)
         ->and($outbound->error)->toContain('131030');
+});
+
+test('midtrans createSnapTransaction retries transient DNS ConnectionException and returns payment_url', function () {
+    $attempt = 0;
+
+    Http::fake([
+        'https://app.sandbox.midtrans.com/snap/v1/transactions' => function () use (&$attempt) {
+            $attempt++;
+            if ($attempt === 1) {
+                throw new ConnectionException('cURL error 6: Could not resolve host: app.sandbox.midtrans.com');
+            }
+
+            return Http::response([
+                'token' => 'snap-retry-token',
+                'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v4/redirection/snap-retry-token',
+            ], 201);
+        },
+    ]);
+
+    $buyer = Buyer::query()->firstOrFail();
+    $indomie = Product::query()->where('sku', 'IND-GRG-40')->firstOrFail();
+    $order = createPendingOrder($buyer, $indomie, 2, 2, 118000);
+    $invoice = Invoice::create([
+        'sales_order_id' => $order->id,
+        'invoice_no' => 'INV-RETRY-0001',
+        'amount' => 236000,
+        'status' => InvoiceStatus::UNPAID,
+        'expires_at' => now()->addHours(24),
+    ]);
+
+    $result = app(MidtransService::class)->createSnapTransaction($invoice, $order);
+
+    expect($attempt)->toBe(2)
+        ->and($result['snap_token'])->toBe('snap-retry-token')
+        ->and($result['payment_url'])->toBe('https://app.sandbox.midtrans.com/snap/v4/redirection/snap-retry-token');
 });

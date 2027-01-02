@@ -6,9 +6,12 @@ use App\Enums\BuyerChannel;
 use App\Enums\OrderStatus;
 use App\Models\Buyer;
 use App\Models\SalesOrder;
+use App\Models\User;
+use App\Services\AuditService;
 use App\Services\OrderDecisionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -70,7 +73,7 @@ class BuyerController extends Controller
         $validated = $request->validate([
             'store_name' => ['required', 'string', 'max:255'],
             'owner_name' => ['required', 'string', 'max:255'],
-            'phone' => ['required', 'string', 'max:30', 'unique:buyers,phone'],
+            'phone' => ['required', 'string', 'max:30', Rule::unique('buyers', 'phone')->whereNull('deleted_at')],
             'address' => ['nullable', 'string', 'max:500'],
             'channel' => ['required', 'string', 'in:WHATSAPP,SIMULATOR'],
         ]);
@@ -147,7 +150,7 @@ class BuyerController extends Controller
         $validated = $request->validate([
             'store_name' => ['required', 'string', 'max:255'],
             'owner_name' => ['required', 'string', 'max:255'],
-            'phone' => ['required', 'string', 'max:30', Rule::unique('buyers', 'phone')->ignore($buyer->id)],
+            'phone' => ['required', 'string', 'max:30', Rule::unique('buyers', 'phone')->ignore($buyer->id)->whereNull('deleted_at')],
             'address' => ['nullable', 'string', 'max:500'],
             'channel' => ['required', 'string', 'in:WHATSAPP,SIMULATOR'],
         ]);
@@ -161,5 +164,44 @@ class BuyerController extends Controller
         ]);
 
         return back()->with('success', "Profil {$buyer->store_name} berhasil diperbarui.");
+    }
+
+    public function destroy(Request $request, Buyer $buyer, AuditService $audit): RedirectResponse
+    {
+        Gate::authorize('delete', $buyer);
+
+        $activeStatuses = [
+            OrderStatus::RECEIVED,
+            OrderStatus::PROCESSING,
+            OrderStatus::NEEDS_REVIEW,
+            OrderStatus::AGENT_FAILED,
+            OrderStatus::AWAITING_BUYER,
+            OrderStatus::PENDING_APPROVAL,
+            OrderStatus::AWAITING_PAYMENT,
+            OrderStatus::PAID,
+            OrderStatus::WAITING_STOCK,
+        ];
+
+        if ($buyer->salesOrders()->whereIn('status', $activeStatuses)->exists()) {
+            return back()->with('error', "Mitra {$buyer->store_name} tidak dapat dihapus karena masih memiliki pesanan aktif.");
+        }
+
+        $buyer->delete();
+
+        /** @var User $actor */
+        $actor = $request->user();
+        $audit->log(
+            $actor,
+            'buyer.deleted',
+            'buyer',
+            $buyer->id,
+            ['store_name' => $buyer->store_name, 'phone' => $buyer->phone],
+            null,
+            "Mitra {$buyer->store_name} dihapus",
+        );
+
+        return redirect()
+            ->route('buyers.index')
+            ->with('success', "Mitra {$buyer->store_name} berhasil dihapus.");
     }
 }

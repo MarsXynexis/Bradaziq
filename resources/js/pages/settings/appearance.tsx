@@ -1,22 +1,25 @@
 import { Head } from '@inertiajs/react';
 import AppearanceTabs from '@/components/appearance-tabs';
-import Heading from '@/components/heading';
 import { edit as editAppearance } from '@/routes/appearance';
 
 export default function Appearance() {
     return (
         <>
-            <Head title="Appearance settings" />
+            <Head title="Pengaturan Tampilan" />
 
-            <h1 className="sr-only">Appearance settings</h1>
-
-            <div className="space-y-6">
-                <Heading
-                    variant="small"
-                    title="Appearance settings"
-                    description="Update the appearance settings for your account"
-                />
-                <AppearanceTabs />
+            <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-6 p-4 md:p-6">
+                <div>
+                    <h1 className="text-3xl font-bold tracking-tight text-foreground">
+                        Pengaturan Tampilan
+                    </h1>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                        Sesuaikan tema tampilan terang, gelap, atau mengikuti
+                        sistem.
+                    </p>
+                </div>
+                <div>
+                    <AppearanceTabs />
+                </div>
             </div>
         </>
     );
@@ -25,7 +28,7 @@ export default function Appearance() {
 Appearance.layout = {
     breadcrumbs: [
         {
-            title: 'Appearance settings',
+            title: 'Tampilan',
             href: editAppearance(),
         },
     ],

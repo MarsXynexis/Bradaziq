@@ -1,8 +1,6 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     Check,
-    CheckCircle2,
-    Clock,
     Download,
     ExternalLink,
     FileText,
@@ -12,14 +10,21 @@ import {
     Send,
     Store,
     Truck,
+    XCircle,
 } from 'lucide-react';
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { AgentLogPanel } from '@/components/erp/agent-log-panel';
+import { OrderStatusFlow } from '@/components/erp/order-status-flow';
+import {
+    SearchableCombobox,
+    type SearchableComboboxOption,
+} from '@/components/erp/searchable-combobox';
 import {
     AnomalyFlagBadge,
     OrderStatusBadge,
     PillBadge,
 } from '@/components/erp/status-badge';
+import { WaMessageContent } from '@/components/erp/wa-message-content';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import {
@@ -43,7 +48,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { useLiveReload } from '@/hooks/use-live-reload';
 import { formatDateTime, formatRupiah, formatTimeOnly } from '@/lib/format';
 import {
-    formatBuyerDecision,
     formatInvoiceStatus,
     formatMessageStatus,
     formatSource,
@@ -107,6 +111,7 @@ type Props = {
             status: string;
             payment_url: string | null;
             pdf_url: string | null;
+            receipt_url?: string | null;
             expires_at: string | null;
             paid_at: string | null;
         } | null;
@@ -160,12 +165,15 @@ export default function OrderShow({
     useLiveReload({
         only: ['order', 'navCounts'],
         channelName: `orders.${order.id}`,
-        intervalMs: 4000,
+        intervalMs: 15000,
     });
     const [approving, setApproving] = useState(false);
     const [rejectOpen, setRejectOpen] = useState(false);
     const [rejectReason, setRejectReason] = useState('');
     const [rejecting, setRejecting] = useState(false);
+    const [cancelOpen, setCancelOpen] = useState(false);
+    const [cancelReason, setCancelReason] = useState('');
+    const [cancelling, setCancelling] = useState(false);
 
     const resolveMappingsInit: Record<number, string> = {};
     for (const item of order.items) {
@@ -248,8 +256,62 @@ export default function OrderShow({
     const isNeedsReview = order.status === 'NEEDS_REVIEW';
     const isAwaitingBuyer = order.status === 'AWAITING_BUYER';
     const isAwaitingPayment = order.status === 'AWAITING_PAYMENT';
+    const isWaitingStock = order.status === 'WAITING_STOCK';
     const isPaid = order.status === 'PAID';
     const isFailed = order.status === 'AGENT_FAILED';
+    const canCancelPreApproval =
+        isNeedsReview ||
+        isFailed ||
+        isWaitingStock ||
+        order.status === 'RECEIVED';
+
+    const buyerOptions = useMemo<SearchableComboboxOption[]>(
+        () =>
+            buyers.map((b) => ({
+                value: String(b.id),
+                label: b.store_name,
+                sublabel: b.phone,
+                searchText: `${b.store_name} ${b.phone} ${b.channel}`,
+            })),
+        [buyers],
+    );
+
+    const productOptionsByItemId = useMemo<
+        Record<number, SearchableComboboxOption[]>
+    >(() => {
+        const map: Record<number, SearchableComboboxOption[]> = {};
+        for (const item of order.items) {
+            if (item.product_id) {
+                continue;
+            }
+            const candidateIds = new Set<number>();
+            const candidateOptions: SearchableComboboxOption[] =
+                item.match_candidates.map((candidate) => {
+                    candidateIds.add(candidate.product_id);
+
+                    return {
+                        value: String(candidate.product_id),
+                        label: `${candidate.name} (${candidate.unit})`,
+                        sublabel: candidate.sku,
+                        badge: `${Math.round(candidate.score * 100)}%`,
+                        searchText: `${candidate.sku} ${candidate.name} ${candidate.unit}`,
+                    };
+                });
+
+            const restOptions: SearchableComboboxOption[] = products
+                .filter((product) => !candidateIds.has(product.id))
+                .map((product) => ({
+                    value: String(product.id),
+                    label: `${product.name} (${product.unit})`,
+                    sublabel: product.sku,
+                    searchText: `${product.sku} ${product.name} ${product.unit}`,
+                }));
+
+            map[item.id] = [...candidateOptions, ...restOptions];
+        }
+
+        return map;
+    }, [order.items, products]);
 
     const liveGrandTotal = order.items.reduce((sum, item) => {
         const qty = isPendingApproval
@@ -307,6 +369,23 @@ export default function OrderShow({
         );
     };
 
+    const handleCancel = (e: React.FormEvent) => {
+        e.preventDefault();
+        setCancelling(true);
+        router.post(
+            `/orders/${order.id}/cancel`,
+            { reason: cancelReason },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setCancelOpen(false);
+                    setCancelReason('');
+                },
+                onFinish: () => setCancelling(false),
+            },
+        );
+    };
+
     const handleResolve = (e: React.FormEvent) => {
         e.preventDefault();
         setResolving(true);
@@ -356,29 +435,6 @@ export default function OrderShow({
     const handleShip = () => {
         router.post(`/orders/${order.id}/ship`, {}, { preserveScroll: true });
     };
-
-    const panelFooter = (
-        <>
-            {order.buyer_decision && (
-                <div className="flex items-center gap-2 rounded-[8px] border border-[#A7F3D0] bg-[#ECFDF5] px-3 py-2 text-xs font-medium text-[#065F46] dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
-                    <CheckCircle2
-                        className="size-3.5 shrink-0"
-                        aria-hidden="true"
-                    />
-                    <span>
-                        Dikonfirmasi Pembeli (
-                        {formatBuyerDecision(order.buyer_decision)})
-                    </span>
-                </div>
-            )}
-            {isPendingApproval && (
-                <div className="flex items-center gap-2 rounded-[8px] border border-[#FDE68A] bg-[#FFFBEB] px-3 py-2 text-xs font-medium text-[#92400E] dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
-                    <Clock className="size-3.5 shrink-0" aria-hidden="true" />
-                    <span>Menunggu persetujuan Anda</span>
-                </div>
-            )}
-        </>
-    );
 
     return (
         <>
@@ -431,6 +487,26 @@ export default function OrderShow({
                                 Lihat PDF Invoice
                             </Button>
                         )}
+                        {order.invoice?.receipt_url && (
+                            <Button
+                                asChild
+                                variant="outline"
+                                size="sm"
+                                className="h-9 rounded-[8px] text-xs font-medium"
+                            >
+                                <a
+                                    href={order.invoice.receipt_url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                >
+                                    <Download
+                                        className="size-3.5"
+                                        aria-hidden="true"
+                                    />
+                                    Kwitansi (PDF)
+                                </a>
+                            </Button>
+                        )}
                         {order.delivery_order?.pdf_url && (
                             <Button
                                 asChild
@@ -466,6 +542,21 @@ export default function OrderShow({
                                     aria-hidden="true"
                                 />
                                 Jalankan Ulang Agen
+                            </Button>
+                        )}
+                        {canCancelPreApproval && !isNeedsReview && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setCancelOpen(true)}
+                                className="h-11 rounded-[8px] border-[#FECDD3] bg-card text-xs font-medium text-[#BE123C] hover:bg-[#FFF1F2] hover:text-[#9F1239] md:h-9 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/50"
+                            >
+                                <XCircle
+                                    className="size-3.5"
+                                    aria-hidden="true"
+                                />
+                                Batalkan Pesanan
                             </Button>
                         )}
                         {isAwaitingPayment && canSimulatePayment && (
@@ -561,7 +652,7 @@ export default function OrderShow({
                                                     )}{' '}
                                                     WIB)
                                                 </p>
-                                                <blockquote className="rounded-[8px] border border-border bg-[#F8FAFC] p-3.5 text-xs leading-relaxed whitespace-pre-line text-foreground dark:bg-muted/40">
+                                                <blockquote className="rounded-[8px] border border-border bg-[#F8FAFC] p-3.5 text-xs leading-relaxed [overflow-wrap:anywhere] break-words whitespace-pre-line text-foreground dark:bg-muted/40">
                                                     {order.raw_text}
                                                 </blockquote>
                                             </div>
@@ -623,7 +714,7 @@ export default function OrderShow({
                                                 )}
                                             </div>
 
-                                            <div className="max-h-[420px] space-y-3 overflow-y-auto bg-[#F8FAFC] p-4 dark:bg-slate-900/50">
+                                            <div className="max-h-[420px] space-y-3 overflow-x-hidden overflow-y-auto bg-[#F8FAFC] p-4 dark:bg-slate-900/50">
                                                 {order.wa_messages.length ===
                                                 0 ? (
                                                     <p className="py-6 text-center text-xs text-muted-foreground">
@@ -646,7 +737,7 @@ export default function OrderShow({
                                                                 <div
                                                                     key={msg.id}
                                                                     className={cn(
-                                                                        'flex flex-col gap-1',
+                                                                        'flex min-w-0 flex-col gap-1',
                                                                         isIn
                                                                             ? 'items-start'
                                                                             : 'items-end',
@@ -654,16 +745,16 @@ export default function OrderShow({
                                                                 >
                                                                     <div
                                                                         className={cn(
-                                                                            'max-w-[85%] rounded-[10px] border px-4 py-3 text-xs leading-relaxed whitespace-pre-line',
+                                                                            'max-w-[85%] min-w-0 overflow-hidden rounded-[10px] border px-4 py-3 text-xs leading-relaxed whitespace-pre-line',
                                                                             isIn
                                                                                 ? 'border-border bg-card text-foreground'
                                                                                 : 'border-[#C7D2FE] bg-[#EEF2FF]/70 text-[#1E1B4B] dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-100',
                                                                         )}
                                                                     >
-                                                                        <div className="mb-1.5 flex items-center justify-between gap-4 text-xs">
+                                                                        <div className="mb-1.5 flex min-w-0 items-center justify-between gap-4 text-xs">
                                                                             <span
                                                                                 className={cn(
-                                                                                    'font-semibold',
+                                                                                    'min-w-0 truncate font-semibold',
                                                                                     isIn
                                                                                         ? 'text-foreground'
                                                                                         : 'text-[#312E81] dark:text-indigo-200',
@@ -671,7 +762,7 @@ export default function OrderShow({
                                                                             >
                                                                                 {isIn
                                                                                     ? `${order.buyer?.store_name ?? 'Pembeli'} (Pelanggan)`
-                                                                                    : 'Pasokin (Supplier)'}
+                                                                                    : 'PasokIN (Supplier)'}
                                                                             </span>
                                                                             <span
                                                                                 className="tabular-data shrink-0 text-muted-foreground"
@@ -684,11 +775,11 @@ export default function OrderShow({
                                                                                 )}
                                                                             </span>
                                                                         </div>
-                                                                        <p>
-                                                                            {
-                                                                                msg.body
+                                                                        <WaMessageContent
+                                                                            message={
+                                                                                msg
                                                                             }
-                                                                        </p>
+                                                                        />
                                                                         {buttons.length >
                                                                             0 && (
                                                                             <div className="mt-3 flex flex-wrap gap-2 border-t border-[#C7D2FE]/70 pt-2.5 dark:border-indigo-800">
@@ -824,7 +915,9 @@ export default function OrderShow({
                                                 <img
                                                     src={order.raw_file_url}
                                                     alt={`Lampiran Nota ${order.order_code}`}
-                                                    className="max-h-72 w-auto rounded border border-border object-contain"
+                                                    width={640}
+                                                    height={480}
+                                                    className="aspect-[4/3] max-h-72 w-full rounded border border-border object-contain"
                                                 />
                                             ) : (
                                                 <iframe
@@ -840,7 +933,7 @@ export default function OrderShow({
                                         order.anomaly_flags.length > 0) && (
                                         <div className="space-y-2 rounded-[8px] border border-border bg-[#F1F5F9]/70 p-3.5 text-xs leading-relaxed text-foreground dark:bg-indigo-950/30">
                                             {order.agent_summary && (
-                                                <p>
+                                                <p className="[overflow-wrap:anywhere] break-words">
                                                     {humanizeTechnicalText(
                                                         order.agent_summary,
                                                     )}
@@ -893,7 +986,7 @@ export default function OrderShow({
                                     {!order.buyer && (
                                         <div className="space-y-3 rounded-[8px] border border-border bg-card p-3.5">
                                             <div className="flex flex-wrap items-center justify-between gap-2">
-                                                <Label>
+                                                <Label htmlFor="resolve-buyer">
                                                     Identifikasi Mitra Pembeli
                                                 </Label>
                                                 <button
@@ -903,7 +996,7 @@ export default function OrderShow({
                                                             (v) => !v,
                                                         )
                                                     }
-                                                    className="text-xs font-medium text-primary hover:underline"
+                                                    className="cursor-pointer text-xs font-medium text-primary hover:underline"
                                                 >
                                                     {registerNewBuyer
                                                         ? 'Pilih Mitra Terdaftar'
@@ -911,39 +1004,14 @@ export default function OrderShow({
                                                 </button>
                                             </div>
                                             {!registerNewBuyer ? (
-                                                <Select
-                                                    value={
-                                                        resolveBuyerId ||
-                                                        '__none__'
-                                                    }
-                                                    onValueChange={(value) =>
-                                                        setResolveBuyerId(
-                                                            value === '__none__'
-                                                                ? ''
-                                                                : value,
-                                                        )
-                                                    }
-                                                >
-                                                    <SelectTrigger className="w-full">
-                                                        <SelectValue placeholder="Pilih mitra..." />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                        <SelectItem value="__none__">
-                                                            Pilih mitra...
-                                                        </SelectItem>
-                                                        {buyers.map((b) => (
-                                                            <SelectItem
-                                                                key={b.id}
-                                                                value={String(
-                                                                    b.id,
-                                                                )}
-                                                            >
-                                                                {b.store_name} (
-                                                                {b.phone})
-                                                            </SelectItem>
-                                                        ))}
-                                                    </SelectContent>
-                                                </Select>
+                                                <SearchableCombobox
+                                                    id="resolve-buyer"
+                                                    options={buyerOptions}
+                                                    value={resolveBuyerId}
+                                                    onChange={setResolveBuyerId}
+                                                    placeholder="Cari nama toko atau nomor WA..."
+                                                    emptyText="Mitra pembeli tidak ditemukan."
+                                                />
                                             ) : (
                                                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                                     <Input
@@ -1034,50 +1102,51 @@ export default function OrderShow({
                                                             .join(', ')}
                                                     </p>
                                                 )}
-                                                <Select
+                                                <SearchableCombobox
+                                                    id={`map-${item.id}`}
+                                                    options={
+                                                        productOptionsByItemId[
+                                                            item.id
+                                                        ] ?? []
+                                                    }
                                                     value={
                                                         itemMappings[item.id] ??
                                                         ''
                                                     }
-                                                    onValueChange={(value) =>
+                                                    onChange={(value) =>
                                                         setItemMappings({
                                                             ...itemMappings,
                                                             [item.id]: value,
                                                         })
                                                     }
-                                                >
-                                                    <SelectTrigger
-                                                        id={`map-${item.id}`}
-                                                        className="w-full"
-                                                    >
-                                                        <SelectValue placeholder="Pilih produk..." />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                        {products.map((p) => (
-                                                            <SelectItem
-                                                                key={p.id}
-                                                                value={String(
-                                                                    p.id,
-                                                                )}
-                                                            >
-                                                                {p.sku} -{' '}
-                                                                {p.name} (
-                                                                {p.unit})
-                                                            </SelectItem>
-                                                        ))}
-                                                    </SelectContent>
-                                                </Select>
+                                                    placeholder="Cari SKU atau nama produk..."
+                                                    emptyText="Produk tidak ditemukan."
+                                                />
                                             </div>
                                         ))}
 
-                                    <Button
-                                        type="submit"
-                                        disabled={resolving}
-                                        className="rounded-[8px] bg-[#312E81] text-white hover:bg-[#1E1B4B]"
-                                    >
-                                        {resolving && <Spinner />}
-                                        Simpan & Lanjutkan Agen
-                                    </Button>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <Button
+                                            type="submit"
+                                            disabled={resolving}
+                                            className="h-11 rounded-[8px] bg-[#312E81] text-white hover:bg-[#1E1B4B] md:h-9"
+                                        >
+                                            {resolving && <Spinner />}
+                                            Simpan & Lanjutkan Agen
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            onClick={() => setCancelOpen(true)}
+                                            className="h-11 rounded-[8px] border-[#FECDD3] bg-card text-xs font-medium text-[#BE123C] hover:bg-[#FFF1F2] hover:text-[#9F1239] md:h-9 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/50"
+                                        >
+                                            <XCircle
+                                                className="size-3.5"
+                                                aria-hidden="true"
+                                            />
+                                            Batalkan Pesanan
+                                        </Button>
+                                    </div>
                                 </form>
                             </section>
                         )}
@@ -1207,7 +1276,7 @@ export default function OrderShow({
                                                 Alamat Pengiriman
                                             </dt>
                                             <dd className="mt-0.5 text-xs leading-relaxed text-foreground">
-                                                {order.buyer.address || '—'}
+                                                {order.buyer.address || '-'}
                                             </dd>
                                         </div>
                                         <div className="min-w-0">
@@ -1241,28 +1310,28 @@ export default function OrderShow({
                                 </p>
                             ) : (
                                 <div className="overflow-x-auto">
-                                    <table className="w-full min-w-[620px] text-left text-sm">
+                                    <table className="w-full min-w-[540px] text-left text-sm">
                                         <thead className="border-b border-border bg-muted/30 text-xs font-medium tracking-wide text-muted-foreground uppercase">
                                             <tr>
-                                                <th className="py-2.5 pr-2.5 pl-5">
+                                                <th className="py-2.5 pr-2 pl-4">
                                                     Kode & Produk
                                                 </th>
-                                                <th className="px-2.5 py-2.5 text-center">
+                                                <th className="px-2 py-2.5 text-center">
                                                     Skor Cocok
                                                 </th>
-                                                <th className="px-2.5 py-2.5 text-right">
+                                                <th className="px-2 py-2.5 text-right">
                                                     Diminta
                                                 </th>
-                                                <th className="min-w-[110px] px-2.5 py-2.5 text-right whitespace-nowrap">
+                                                <th className="min-w-[84px] px-2 py-2.5 text-right whitespace-nowrap">
                                                     Tersedia
                                                 </th>
-                                                <th className="px-2.5 py-2.5 text-center">
+                                                <th className="px-2 py-2.5 text-center">
                                                     Jumlah Disetujui
                                                 </th>
-                                                <th className="px-2.5 py-2.5 text-right">
+                                                <th className="px-2 py-2.5 text-right">
                                                     Harga Satuan
                                                 </th>
-                                                <th className="py-2.5 pr-5 pl-2.5 text-right">
+                                                <th className="py-2.5 pr-4 pl-2 text-right">
                                                     Subtotal
                                                 </th>
                                             </tr>
@@ -1283,7 +1352,7 @@ export default function OrderShow({
                                                 return (
                                                     <Fragment key={item.id}>
                                                         <tr>
-                                                            <td className="py-3.5 pr-2.5 pl-5">
+                                                            <td className="py-3.5 pr-2 pl-4">
                                                                 <p className="font-mono text-xs text-muted-foreground">
                                                                     {item.sku ??
                                                                         'BELUM DIPETAKAN'}
@@ -1305,18 +1374,18 @@ export default function OrderShow({
                                                                     </PillBadge>
                                                                 )}
                                                             </td>
-                                                            <td className="tabular-data px-2.5 py-3.5 text-center text-xs text-muted-foreground">
+                                                            <td className="tabular-data px-2 py-3.5 text-center text-xs text-muted-foreground">
                                                                 {item.match_score !==
                                                                 null
                                                                     ? `${Math.round(item.match_score * 100)}%`
                                                                     : '-'}
                                                             </td>
-                                                            <td className="tabular-data px-2.5 py-3.5 text-right text-xs text-foreground">
+                                                            <td className="tabular-data px-2 py-3.5 text-right text-xs text-foreground">
                                                                 {
                                                                     item.requested_qty
                                                                 }
                                                             </td>
-                                                            <td className="tabular-data min-w-[110px] px-2.5 py-3.5 text-right text-xs whitespace-nowrap">
+                                                            <td className="tabular-data min-w-[84px] px-2 py-3.5 text-right text-xs whitespace-nowrap">
                                                                 <span
                                                                     className={cn(
                                                                         'font-semibold',
@@ -1340,11 +1409,11 @@ export default function OrderShow({
                                                                     </span>
                                                                 )}
                                                             </td>
-                                                            <td className="px-2.5 py-3.5 text-center">
+                                                            <td className="px-2 py-3.5 text-center">
                                                                 {isPendingApproval &&
                                                                 canApprove ? (
                                                                     <div className="inline-flex flex-col items-center gap-1">
-                                                                        <div className="inline-flex items-center rounded-[8px] border border-border bg-card">
+                                                                        <div className="inline-flex items-center rounded-[8px] border border-border bg-card focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/40">
                                                                             <button
                                                                                 type="button"
                                                                                 aria-label={`Kurangi jumlah ${item.raw_name}`}
@@ -1361,7 +1430,10 @@ export default function OrderShow({
                                                                                 }
                                                                                 className="flex h-8 w-7 items-center justify-center rounded-l-[7px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
                                                                             >
-                                                                                <Minus className="size-3" />
+                                                                                <Minus
+                                                                                    className="size-3"
+                                                                                    aria-hidden="true"
+                                                                                />
                                                                             </button>
                                                                             <input
                                                                                 type="number"
@@ -1390,7 +1462,7 @@ export default function OrderShow({
                                                                                             0,
                                                                                     )
                                                                                 }
-                                                                                className="tabular-data h-8 w-12 [appearance:textfield] border-x border-border bg-transparent text-center text-xs font-semibold text-foreground outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                                                                className="tabular-data h-8 w-11 [appearance:textfield] border-x border-border bg-transparent text-center text-xs font-semibold text-foreground outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                                                                             />
                                                                             <button
                                                                                 type="button"
@@ -1408,7 +1480,10 @@ export default function OrderShow({
                                                                                 }
                                                                                 className="flex h-8 w-7 items-center justify-center rounded-r-[7px] text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
                                                                             >
-                                                                                <Plus className="size-3" />
+                                                                                <Plus
+                                                                                    className="size-3"
+                                                                                    aria-hidden="true"
+                                                                                />
                                                                             </button>
                                                                         </div>
                                                                     </div>
@@ -1419,12 +1494,12 @@ export default function OrderShow({
                                                                     </span>
                                                                 )}
                                                             </td>
-                                                            <td className="tabular-data px-2.5 py-3.5 text-right text-xs whitespace-nowrap text-muted-foreground">
+                                                            <td className="tabular-data px-2 py-3.5 text-right text-xs whitespace-nowrap text-muted-foreground">
                                                                 {formatRupiah(
                                                                     item.unit_price,
                                                                 )}
                                                             </td>
-                                                            <td className="tabular-data py-3.5 pr-5 pl-2.5 text-right text-xs font-semibold whitespace-nowrap text-foreground">
+                                                            <td className="tabular-data py-3.5 pr-4 pl-2 text-right text-xs font-semibold whitespace-nowrap text-foreground">
                                                                 {formatRupiah(
                                                                     currentQty *
                                                                         item.unit_price,
@@ -1506,89 +1581,85 @@ export default function OrderShow({
                                 </div>
                             </div>
 
-                            {(order.buyer_decision || isPendingApproval) && (
-                                <div className="space-y-3 border-t border-border p-5">
-                                    {panelFooter && (
-                                        <div className="space-y-2">
-                                            {panelFooter}
+                            <div className="space-y-4 border-t border-border p-5">
+                                <OrderStatusFlow
+                                    order={order}
+                                    canApprove={canApprove}
+                                />
+
+                                {isPendingApproval && (
+                                    <div className="space-y-3 border-t border-border pt-4">
+                                        <div className="space-y-1.5">
+                                            <Label
+                                                htmlFor="manager-decision-note"
+                                                className="text-xs font-semibold text-foreground"
+                                            >
+                                                Catatan Keputusan Manajer
+                                            </Label>
+                                            <Textarea
+                                                id="manager-decision-note"
+                                                rows={2}
+                                                value={managerNote}
+                                                onChange={(e) =>
+                                                    setManagerNote(
+                                                        e.target.value,
+                                                    )
+                                                }
+                                                placeholder="Wajib diisi jika menurunkan jumlah atau menolak pesanan."
+                                                className="rounded-[8px] text-xs"
+                                            />
                                         </div>
-                                    )}
 
-                                    {isPendingApproval && (
-                                        <>
-                                            <div className="space-y-1.5">
-                                                <Label
-                                                    htmlFor="manager-decision-note"
-                                                    className="text-xs font-semibold text-foreground"
-                                                >
-                                                    Catatan Keputusan Manajer
-                                                </Label>
-                                                <Textarea
-                                                    id="manager-decision-note"
-                                                    rows={2}
-                                                    value={managerNote}
-                                                    onChange={(e) =>
-                                                        setManagerNote(
-                                                            e.target.value,
-                                                        )
+                                        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                disabled={!canApprove}
+                                                onClick={() => {
+                                                    if (
+                                                        !rejectReason &&
+                                                        managerNote.trim()
+                                                    ) {
+                                                        setRejectReason(
+                                                            managerNote.trim(),
+                                                        );
                                                     }
-                                                    placeholder="Wajib diisi jika menurunkan jumlah atau menolak pesanan."
-                                                    className="rounded-[8px] text-xs"
-                                                />
-                                            </div>
+                                                    setRejectOpen(true);
+                                                }}
+                                                className="h-9 rounded-[8px] text-xs font-medium"
+                                            >
+                                                Tolak Pesanan
+                                            </Button>
 
-                                            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                                            <div className="flex flex-col items-end gap-1">
                                                 <Button
                                                     type="button"
-                                                    variant="outline"
-                                                    disabled={!canApprove}
-                                                    onClick={() => {
-                                                        if (
-                                                            !rejectReason &&
-                                                            managerNote.trim()
-                                                        ) {
-                                                            setRejectReason(
-                                                                managerNote.trim(),
-                                                            );
-                                                        }
-                                                        setRejectOpen(true);
-                                                    }}
-                                                    className="h-9 rounded-[8px] text-xs font-medium"
+                                                    disabled={
+                                                        !canApprove || approving
+                                                    }
+                                                    onClick={handleApprove}
+                                                    className="h-9 rounded-[8px] bg-[#312E81] px-4 text-xs font-medium text-white hover:bg-[#1E1B4B] dark:bg-primary dark:text-primary-foreground"
                                                 >
-                                                    Tolak Pesanan
+                                                    {approving ? (
+                                                        <Spinner />
+                                                    ) : (
+                                                        <Check
+                                                            className="size-3.5"
+                                                            aria-hidden="true"
+                                                        />
+                                                    )}
+                                                    Setujui & Proses Pesanan
                                                 </Button>
-
-                                                <div className="flex flex-col items-end gap-1">
-                                                    <Button
-                                                        type="button"
-                                                        disabled={
-                                                            !canApprove ||
-                                                            approving
-                                                        }
-                                                        onClick={handleApprove}
-                                                        className="h-9 rounded-[8px] bg-[#312E81] px-4 text-xs font-medium text-white hover:bg-[#1E1B4B] dark:bg-primary dark:text-primary-foreground"
-                                                    >
-                                                        {approving ? (
-                                                            <Spinner />
-                                                        ) : (
-                                                            <Check
-                                                                className="size-3.5"
-                                                                aria-hidden="true"
-                                                            />
-                                                        )}
-                                                        Setujui & Proses Pesanan
-                                                    </Button>
-                                                    <span className="text-right text-xs text-muted-foreground">
-                                                        {canApprove
-                                                            ? 'Stok dikunci, invoice PDF & tautan bayar Midtrans dikirim.'
-                                                            : 'Hanya akun Manajer yang dapat menyetujui atau menolak pesanan.'}
-                                                    </span>
-                                                </div>
+                                                <span className="text-right text-xs text-muted-foreground">
+                                                    {canApprove
+                                                        ? 'Stok dikunci, invoice PDF & tautan bayar Midtrans dikirim.'
+                                                        : 'Hanya akun Manajer yang dapat menyetujui atau menolak pesanan.'}
+                                                </span>
                                             </div>
-                                        </>
-                                    )}
-                                </div>
-                            )}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
                             {order.invoice && (
                                 <div className="border-t border-border px-5 py-4 text-sm">
                                     <h2 className="text-base font-semibold text-foreground">
@@ -1715,6 +1786,55 @@ export default function OrderShow({
                             >
                                 {rejecting && <Spinner />}
                                 Konfirmasi Tolak
+                            </Button>
+                        </div>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>
+                            Batalkan Pesanan {order.order_code}
+                        </DialogTitle>
+                        <DialogDescription>
+                            Reservasi stok sementara (jika ada) akan dilepas dan
+                            pembeli akan diberi tahu bahwa pesanan dibatalkan.
+                            Catatan alasan hanya disimpan untuk audit internal.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={handleCancel} className="space-y-4">
+                        <div className="space-y-1.5">
+                            <Label htmlFor="cancel-reason">
+                                Alasan Pembatalan
+                            </Label>
+                            <Textarea
+                                id="cancel-reason"
+                                required
+                                rows={3}
+                                value={cancelReason}
+                                onChange={(e) =>
+                                    setCancelReason(e.target.value)
+                                }
+                                placeholder="Contoh: Produk tidak tersedia dan pembeli menolak alternatif."
+                            />
+                        </div>
+                        <div className="flex justify-end gap-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setCancelOpen(false)}
+                            >
+                                Kembali
+                            </Button>
+                            <Button
+                                type="submit"
+                                variant="destructive"
+                                disabled={cancelling || !cancelReason.trim()}
+                            >
+                                {cancelling && <Spinner />}
+                                Konfirmasi Batalkan
                             </Button>
                         </div>
                     </form>

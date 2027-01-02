@@ -222,7 +222,7 @@ class InboundIntentClassifier
                 ->withMessages([new UserMessage("<untrusted_buyer_message>\n{$text}\n</untrusted_buyer_message>")])
                 ->withSchema($schema)
                 ->usingTemperature(0.0)
-                ->withClientOptions(['timeout' => 20])
+                ->withClientOptions(['timeout' => 6])
                 ->asStructured();
 
             $data = is_array($response->structured) ? $response->structured : [];

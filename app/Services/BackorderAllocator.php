@@ -25,6 +25,7 @@ class BackorderAllocator
         private InventoryService $inventory,
         private PricingService $pricing,
         private WhatsAppService $whatsapp,
+        private WhatsAppMessageFormatter $formatter,
         private AgentStepRecorder $steps,
     ) {}
 
@@ -161,7 +162,7 @@ class BackorderAllocator
             if ($promoted->buyer !== null) {
                 $this->whatsapp->sendText(
                     $promoted->buyer,
-                    "Stok untuk pesanan backorder {$promoted->order_code} sudah tersedia dan sedang diverifikasi oleh tim kami.",
+                    $this->formatter->backorderReady($promoted),
                     $promoted,
                     'backorder_ready',
                     [$promoted->order_code],

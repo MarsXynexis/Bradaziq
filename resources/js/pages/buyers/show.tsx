@@ -1,4 +1,4 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { MessageSquare } from 'lucide-react';
 import { useState } from 'react';
 import {
@@ -13,6 +13,7 @@ import {
     Dialog,
     DialogContent,
     DialogDescription,
+    DialogFooter,
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
@@ -66,6 +67,8 @@ const breadcrumbs: BreadcrumbItem[] = [
 
 export default function BuyerShow({ buyer, stats, orders }: Props) {
     const [editOpen, setEditOpen] = useState(false);
+    const [deleteOpen, setDeleteOpen] = useState(false);
+    const [deleting, setDeleting] = useState(false);
 
     const form = useForm({
         store_name: buyer.store_name,
@@ -95,6 +98,16 @@ export default function BuyerShow({ buyer, stats, orders }: Props) {
         });
     };
 
+    const handleDelete = () => {
+        setDeleting(true);
+        router.delete(`/buyers/${buyer.id}`, {
+            onFinish: () => {
+                setDeleting(false);
+                setDeleteOpen(false);
+            },
+        });
+    };
+
     return (
         <>
             <Head title={`${buyer.store_name} - Mitra Pembeli`} />
@@ -108,7 +121,7 @@ export default function BuyerShow({ buyer, stats, orders }: Props) {
                         <ChannelBadge channel={buyer.channel} />
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                         <Button
                             asChild
                             variant="outline"
@@ -128,6 +141,14 @@ export default function BuyerShow({ buyer, stats, orders }: Props) {
                             className="h-9 rounded-[8px] bg-[#312E81] px-4 text-xs font-medium text-white hover:bg-[#1E1B4B] dark:bg-primary dark:text-primary-foreground"
                         >
                             Ubah Profil
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setDeleteOpen(true)}
+                            className="h-9 rounded-[8px] border-rose-200 text-xs font-medium text-rose-700 hover:bg-rose-50 hover:text-rose-800 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/40"
+                        >
+                            Hapus Mitra
                         </Button>
                     </div>
                 </div>
@@ -430,6 +451,54 @@ export default function BuyerShow({ buyer, stats, orders }: Props) {
                             </Button>
                         </div>
                     </form>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog
+                open={deleteOpen}
+                onOpenChange={(open) => {
+                    if (!open && !deleting) {
+                        setDeleteOpen(open);
+                    }
+                }}
+            >
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Hapus Mitra Pembeli</DialogTitle>
+                        <DialogDescription>
+                            Mitra{' '}
+                            <span className="font-semibold text-foreground">
+                                {buyer.store_name}
+                            </span>{' '}
+                            (
+                            <span className="font-mono text-xs text-foreground">
+                                {buyer.phone}
+                            </span>
+                            ) akan dihapus dari daftar aktif. Riwayat pesanan
+                            tetap tersimpan, dan penghapusan dibatalkan otomatis
+                            bila mitra masih memiliki pesanan aktif.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter className="pt-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            disabled={deleting}
+                            onClick={() => setDeleteOpen(false)}
+                        >
+                            Batal
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="destructive"
+                            disabled={deleting}
+                            className="dark:text-destructive-foreground"
+                            onClick={handleDelete}
+                        >
+                            {deleting && <Spinner />}
+                            Hapus Mitra
+                        </Button>
+                    </DialogFooter>
                 </DialogContent>
             </Dialog>
         </>

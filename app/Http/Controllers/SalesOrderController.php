@@ -7,6 +7,7 @@ use App\Enums\AnomalyFlag;
 use App\Enums\BuyerChannel;
 use App\Enums\BuyerDecision;
 use App\Enums\BuyerDecisionSource;
+use App\Enums\InvoiceStatus;
 use App\Enums\MessageStatus;
 use App\Enums\OrderSource;
 use App\Enums\OrderStatus;
@@ -30,6 +31,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -285,6 +287,7 @@ class SalesOrderController extends Controller
                     'status' => $invoice->status->value,
                     'payment_url' => $invoice->payment_url,
                     'pdf_url' => $invoice->pdf_path !== null ? $pdf->signedInvoiceUrl($invoice) : null,
+                    'receipt_url' => $invoice->status === InvoiceStatus::PAID ? $pdf->signedReceiptUrl($invoice) : null,
                     'expires_at' => $invoice->expires_at?->toIso8601String(),
                     'paid_at' => $invoice->paid_at?->toIso8601String(),
                 ] : null,
@@ -344,7 +347,7 @@ class SalesOrderController extends Controller
     {
         $validated = $request->validate([
             'file' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
-            'buyer_id' => ['nullable', 'integer', 'exists:buyers,id'],
+            'buyer_id' => ['nullable', 'integer', Rule::exists('buyers', 'id')->whereNull('deleted_at')],
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
@@ -368,7 +371,7 @@ class SalesOrderController extends Controller
     {
         $validated = $request->validate([
             'raw_text' => ['required', 'string', 'max:10000'],
-            'buyer_id' => ['nullable', 'integer', 'exists:buyers,id'],
+            'buyer_id' => ['nullable', 'integer', Rule::exists('buyers', 'id')->whereNull('deleted_at')],
         ]);
 
         $order = $router->createManualOrder(
@@ -385,9 +388,9 @@ class SalesOrderController extends Controller
     public function resolve(Request $request, SalesOrder $salesOrder, OrderDecisionService $decisions): RedirectResponse
     {
         $validated = $request->validate([
-            'buyer_id' => ['nullable', 'integer', 'exists:buyers,id'],
+            'buyer_id' => ['nullable', 'integer', Rule::exists('buyers', 'id')->whereNull('deleted_at')],
             'item_mappings' => ['nullable', 'array'],
-            'item_mappings.*' => ['required', 'integer', 'exists:products,id'],
+            'item_mappings.*' => ['required', 'integer', Rule::exists('products', 'id')->whereNull('deleted_at')],
             'new_buyer' => ['nullable', 'array'],
             'new_buyer.store_name' => ['required_with:new_buyer', 'string', 'max:255'],
             'new_buyer.owner_name' => ['required_with:new_buyer', 'string', 'max:255'],
@@ -518,6 +521,26 @@ class SalesOrderController extends Controller
         }
 
         return back()->with('success', "Pesanan {$salesOrder->order_code} ditolak dan reservasi stok dilepas.");
+    }
+
+    public function cancel(Request $request, SalesOrder $salesOrder, OrderDecisionService $decisions): RedirectResponse
+    {
+        Gate::authorize('cancel', $salesOrder);
+
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'max:500'],
+        ]);
+
+        /** @var User $actor */
+        $actor = $request->user();
+
+        try {
+            $decisions->cancelOrder($salesOrder, $actor, (string) $validated['reason']);
+        } catch (DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', "Pesanan {$salesOrder->order_code} telah dibatalkan dan reservasi stok dilepas.");
     }
 
     public function simulatePayment(Request $request, SalesOrder $salesOrder, FulfillmentService $fulfillment): RedirectResponse

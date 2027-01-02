@@ -3,6 +3,7 @@ import { Clock, Paperclip, Search, Send } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { AgentLogPanel } from '@/components/erp/agent-log-panel';
 import { InputPoModal } from '@/components/erp/input-po-modal';
+import { WaMessageContent } from '@/components/erp/wa-message-content';
 import {
     AnomalyFlagBadge,
     ChannelBadge,
@@ -77,7 +78,7 @@ export default function SimulatorIndex({
     useLiveReload({
         only: ['buyers', 'messages', 'activeOrder', 'navCounts'],
         channelName: activeOrder ? `orders.${activeOrder.id}` : 'agent-feed',
-        intervalMs: 4000,
+        intervalMs: 15000,
     });
 
     const form = useForm<{ text: string; button_payload: string }>({
@@ -272,7 +273,7 @@ export default function SimulatorIndex({
                                     </div>
                                 </div>
 
-                                <div className="flex-1 space-y-3 overflow-y-auto bg-[#F8FAFC] p-4 dark:bg-slate-900/50">
+                                <div className="flex-1 space-y-3 overflow-x-hidden overflow-y-auto bg-[#F8FAFC] p-4 dark:bg-slate-900/50">
                                     {messages.length === 0 ? (
                                         <div className="py-12 text-center">
                                             <p className="text-sm font-semibold text-foreground">
@@ -301,7 +302,7 @@ export default function SimulatorIndex({
                                                 <div
                                                     key={msg.id}
                                                     className={cn(
-                                                        'flex flex-col',
+                                                        'flex min-w-0 flex-col',
                                                         isIn
                                                             ? 'items-end'
                                                             : 'items-start',
@@ -309,16 +310,16 @@ export default function SimulatorIndex({
                                                 >
                                                     <div
                                                         className={cn(
-                                                            'max-w-[85%] rounded-[10px] border px-4 py-3 text-xs leading-relaxed whitespace-pre-line',
+                                                            'max-w-[85%] min-w-0 overflow-hidden rounded-[10px] border px-4 py-3 text-xs leading-relaxed whitespace-pre-line',
                                                             isIn
                                                                 ? 'border-[#C7D2FE] bg-[#EEF2FF]/70 text-[#1E1B4B] dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-100'
                                                                 : 'border-border bg-card text-foreground',
                                                         )}
                                                     >
-                                                        <div className="mb-1.5 flex items-center justify-between gap-4 text-xs">
+                                                        <div className="mb-1.5 flex min-w-0 items-center justify-between gap-4 text-xs">
                                                             <span
                                                                 className={cn(
-                                                                    'font-semibold',
+                                                                    'min-w-0 truncate font-semibold',
                                                                     isIn
                                                                         ? 'text-[#312E81] dark:text-indigo-200'
                                                                         : 'text-foreground',
@@ -326,15 +327,17 @@ export default function SimulatorIndex({
                                                             >
                                                                 {isIn
                                                                     ? `${selectedBuyer.store_name} (Pelanggan)`
-                                                                    : 'Pasokin (Supplier)'}
+                                                                    : 'PasokIN (Supplier)'}
                                                             </span>
-                                                            <span className="tabular-data text-muted-foreground">
+                                                            <span className="tabular-data shrink-0 text-muted-foreground">
                                                                 {formatTimeOnly(
                                                                     msg.created_at,
                                                                 )}
                                                             </span>
                                                         </div>
-                                                        <p>{msg.body}</p>
+                                                        <WaMessageContent
+                                                            message={msg}
+                                                        />
                                                         {buttons.length > 0 && (
                                                             <div className="mt-3 flex flex-wrap gap-2 border-t border-border pt-2.5">
                                                                 {buttons.map(
@@ -451,7 +454,7 @@ export default function SimulatorIndex({
                                             }
                                             placeholder="Tulis pesan WhatsApp masuk atau balasan..."
                                             aria-label="Ketik pesan simulasi"
-                                            className="h-9 flex-1 rounded-[8px] text-xs"
+                                            className="h-11 flex-1 rounded-[8px] text-xs md:h-9"
                                         />
                                         <Button
                                             type="submit"
@@ -459,7 +462,7 @@ export default function SimulatorIndex({
                                                 form.processing ||
                                                 !form.data.text.trim()
                                             }
-                                            className="h-9 rounded-[8px] bg-[#312E81] px-3.5 text-xs font-medium text-white hover:bg-[#1E1B4B] dark:bg-primary dark:text-primary-foreground"
+                                            className="h-11 rounded-[8px] bg-[#312E81] px-3.5 text-xs font-medium text-white hover:bg-[#1E1B4B] md:h-9 dark:bg-primary dark:text-primary-foreground"
                                         >
                                             Kirim
                                             <Send

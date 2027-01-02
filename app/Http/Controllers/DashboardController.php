@@ -54,7 +54,7 @@ class DashboardController extends Controller
             ->where('is_active', true)
             ->whereColumn('on_hand', '<=', 'min_stock')
             ->orderByRaw('(on_hand - min_stock) asc')
-            ->limit(100)
+            ->limit(50)
             ->get();
 
         $lowStockProductIds = $lowStockCollection->pluck('id');
@@ -91,7 +91,7 @@ class DashboardController extends Controller
                 OrderStatus::AWAITING_BUYER,
             ])
             ->latest('updated_at')
-            ->limit(100)
+            ->limit(50)
             ->get()
             ->map(fn (SalesOrder $order): array => [
                 'id' => $order->id,
