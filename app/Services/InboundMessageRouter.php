@@ -175,6 +175,52 @@ class InboundMessageRouter
             ];
         }
 
+        // If the buyer has a recent NEEDS_REVIEW order (e.g. admin asked to clarify an ambiguous SKU),
+        // route non-greeting, non-attachment text replies back into that same order instead of creating a duplicate SO.
+        $reviewOrder = ($buyer instanceof Buyer && $rawFilePath === null && $text !== null && trim($text) !== '' && ! in_array($classification['intent'], ['GREETING', 'CHITCHAT'], true))
+            ? SalesOrder::query()
+                ->where('buyer_id', $buyer->id)
+                ->where('status', OrderStatus::NEEDS_REVIEW)
+                ->where('updated_at', '>=', Carbon::now()->subHours(24))
+                ->latest('updated_at')
+                ->latest('id')
+                ->first()
+            : null;
+
+        if ($reviewOrder instanceof SalesOrder) {
+            $trimmedReply = trim((string) $text);
+            $reviewOrder->raw_text = trim(($reviewOrder->raw_text ?? '')."\n[Balasan pembeli]: {$trimmedReply}");
+            $reviewOrder->save();
+
+            $message = WaMessage::create([
+                'buyer_id' => $buyer->id,
+                'sales_order_id' => $reviewOrder->id,
+                'sender_phone' => $normalizedPhone,
+                'direction' => MessageDirection::IN,
+                'channel' => $channel,
+                'wa_message_id' => $waMessageId,
+                'type' => $type,
+                'body' => $text,
+                'payload' => $rawPayload,
+                'status' => MessageStatus::RECEIVED,
+            ]);
+
+            RunFulfillmentAgent::dispatch($reviewOrder->id, AgentTrigger::RERUN, $trimmedReply);
+
+            $this->whatsapp->sendText(
+                $buyer,
+                $this->formatter->buyerReplyReceived($reviewOrder),
+                $reviewOrder,
+            );
+
+            return [
+                'duplicate' => false,
+                'message' => $message,
+                'order' => $reviewOrder,
+                'action' => 'DISPATCHED_REVIEW_CLARIFICATION_AGENT',
+            ];
+        }
+
         $isOrder = $classification['intent'] === 'ORDER'
             && $classification['has_order_items']
             && $classification['confidence'] >= 0.7;

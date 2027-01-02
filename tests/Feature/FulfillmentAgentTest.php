@@ -328,7 +328,7 @@ test('low confidence match and unknown buyer trigger NEEDS_REVIEW, withhold conf
     expect($draft['ok'])->toBeTrue()
         ->and($draft['data']['status'])->toBe(OrderStatus::NEEDS_REVIEW->value)
         ->and($draft['data']['flags'])->toContain(AnomalyFlag::UNKNOWN_BUYER->value)
-        ->and($draft['data']['flags'])->toContain(AnomalyFlag::LOW_CONFIDENCE_MATCH->value);
+        ->and($draft['data']['flags'])->toContain(AnomalyFlag::UNMAPPED_SKU->value);
 
     // Confirmation MUST be refused while blocking flags exist.
     $blocked = json_decode((string) $tools['send_order_confirmation']->handle(sales_order_id: $order->id), true);

@@ -94,11 +94,6 @@ const FLAG_META: Record<
         tone: 'amber',
         icon: CircleHelp,
     },
-    LOW_CONFIDENCE_MATCH: {
-        label: 'Kecocokan Rendah',
-        tone: 'amber',
-        icon: TriangleAlert,
-    },
     UNKNOWN_BUYER: { label: 'Pembeli Baru', tone: 'rose', icon: UserPlus },
     DUPLICATE_ORDER: {
         label: 'Potensi Duplikat',
@@ -167,7 +162,9 @@ export function OrderStatusBadge({ status }: { status: string }) {
 }
 
 export function AnomalyFlagBadge({ flag }: { flag: string }) {
-    const meta = FLAG_META[flag];
+    const normalizedFlag =
+        flag === 'LOW_CONFIDENCE_MATCH' ? 'UNMAPPED_SKU' : flag;
+    const meta = FLAG_META[normalizedFlag];
     const Icon = meta?.icon ?? TriangleAlert;
 
     return (
@@ -175,7 +172,7 @@ export function AnomalyFlagBadge({ flag }: { flag: string }) {
             tone={meta?.tone ?? 'amber'}
             icon={<Icon className="size-3" aria-hidden="true" />}
         >
-            {meta?.label ?? humanizeIdentifier(flag)}
+            {meta?.label ?? humanizeIdentifier(normalizedFlag)}
         </PillBadge>
     );
 }

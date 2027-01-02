@@ -61,10 +61,8 @@ class ProductMatcherService
         $best = $candidates[0] ?? null;
 
         $flag = null;
-        if ($best === null) {
+        if ($best === null || $best['score'] < self::CONFIDENCE_THRESHOLD) {
             $flag = AnomalyFlag::UNMAPPED_SKU;
-        } elseif ($best['score'] < self::CONFIDENCE_THRESHOLD) {
-            $flag = AnomalyFlag::LOW_CONFIDENCE_MATCH;
         }
 
         $unitMismatch = false;

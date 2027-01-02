@@ -928,7 +928,326 @@ export default function OrderShow({
                                             )}
                                         </div>
                                     )}
+                                    {isNeedsReview && (
+                                        <section className="rounded-[12px] border border-[#FDE68A] bg-[#FFFBEB]/60 p-5 dark:border-amber-800 dark:bg-amber-950/20">
+                                            <h2 className="text-base font-semibold text-[#78350F] dark:text-amber-200">
+                                                Selesaikan Tinjauan Admin
+                                            </h2>
+                                            <p className="mt-1 text-xs text-[#78350F]/90 dark:text-amber-200/90">
+                                                Pilih produk yang belum cocok
+                                                atau daftarkan mitra baru.
+                                                Sistem otomatis mengingat nama
+                                                panggilan produk tersebut dan
+                                                melanjutkan proses.
+                                            </p>
 
+                                            <form
+                                                onSubmit={handleResolve}
+                                                className="mt-4 space-y-4"
+                                            >
+                                                {!order.buyer && (
+                                                    <div className="space-y-3 rounded-[8px] border border-border bg-card p-3.5">
+                                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                                            <Label htmlFor="resolve-buyer">
+                                                                Identifikasi
+                                                                Mitra Pembeli
+                                                            </Label>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    setRegisterNewBuyer(
+                                                                        (v) =>
+                                                                            !v,
+                                                                    )
+                                                                }
+                                                                className="cursor-pointer text-xs font-medium text-primary hover:underline"
+                                                            >
+                                                                {registerNewBuyer
+                                                                    ? 'Pilih Mitra Terdaftar'
+                                                                    : 'Daftarkan Mitra Baru'}
+                                                            </button>
+                                                        </div>
+                                                        {!registerNewBuyer ? (
+                                                            <SearchableCombobox
+                                                                id="resolve-buyer"
+                                                                options={
+                                                                    buyerOptions
+                                                                }
+                                                                value={
+                                                                    resolveBuyerId
+                                                                }
+                                                                onChange={
+                                                                    setResolveBuyerId
+                                                                }
+                                                                placeholder="Cari nama toko atau nomor WA..."
+                                                                emptyText="Mitra pembeli tidak ditemukan."
+                                                            />
+                                                        ) : (
+                                                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                                                <Input
+                                                                    required
+                                                                    placeholder="Nama Toko"
+                                                                    value={
+                                                                        newBuyer.store_name
+                                                                    }
+                                                                    onChange={(
+                                                                        e,
+                                                                    ) =>
+                                                                        setNewBuyer(
+                                                                            {
+                                                                                ...newBuyer,
+                                                                                store_name:
+                                                                                    e
+                                                                                        .target
+                                                                                        .value,
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                />
+                                                                <Input
+                                                                    required
+                                                                    placeholder="Nama Pemilik"
+                                                                    value={
+                                                                        newBuyer.owner_name
+                                                                    }
+                                                                    onChange={(
+                                                                        e,
+                                                                    ) =>
+                                                                        setNewBuyer(
+                                                                            {
+                                                                                ...newBuyer,
+                                                                                owner_name:
+                                                                                    e
+                                                                                        .target
+                                                                                        .value,
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                />
+                                                                <Input
+                                                                    required
+                                                                    placeholder="Nomor WA (+62...)"
+                                                                    value={
+                                                                        newBuyer.phone
+                                                                    }
+                                                                    onChange={(
+                                                                        e,
+                                                                    ) =>
+                                                                        setNewBuyer(
+                                                                            {
+                                                                                ...newBuyer,
+                                                                                phone: e
+                                                                                    .target
+                                                                                    .value,
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                />
+                                                                <Input
+                                                                    placeholder="Alamat"
+                                                                    value={
+                                                                        newBuyer.address
+                                                                    }
+                                                                    onChange={(
+                                                                        e,
+                                                                    ) =>
+                                                                        setNewBuyer(
+                                                                            {
+                                                                                ...newBuyer,
+                                                                                address:
+                                                                                    e
+                                                                                        .target
+                                                                                        .value,
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                />
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                )}
+
+                                                {order.items
+                                                    .filter(
+                                                        (item) =>
+                                                            !item.product_id,
+                                                    )
+                                                    .map((item) => (
+                                                        <div
+                                                            key={item.id}
+                                                            className="space-y-1.5 rounded-[8px] border border-border bg-card p-3.5"
+                                                        >
+                                                            <Label
+                                                                htmlFor={`map-${item.id}`}
+                                                            >
+                                                                Petakan item:{' '}
+                                                                <span className="font-mono">
+                                                                    {
+                                                                        item.raw_name
+                                                                    }
+                                                                </span>{' '}
+                                                                (
+                                                                {
+                                                                    item.requested_qty
+                                                                }{' '}
+                                                                {item.raw_unit ??
+                                                                    'unit'}
+                                                                )
+                                                            </Label>
+                                                            {item
+                                                                .match_candidates
+                                                                .length > 0 && (
+                                                                <p className="text-xs text-muted-foreground">
+                                                                    Kandidat AI:{' '}
+                                                                    {item.match_candidates
+                                                                        .map(
+                                                                            (
+                                                                                c,
+                                                                            ) =>
+                                                                                `${c.sku} (${Math.round(c.score * 100)}%)`,
+                                                                        )
+                                                                        .join(
+                                                                            ', ',
+                                                                        )}
+                                                                </p>
+                                                            )}
+                                                            <SearchableCombobox
+                                                                id={`map-${item.id}`}
+                                                                options={
+                                                                    productOptionsByItemId[
+                                                                        item.id
+                                                                    ] ?? []
+                                                                }
+                                                                value={
+                                                                    itemMappings[
+                                                                        item.id
+                                                                    ] ?? ''
+                                                                }
+                                                                onChange={(
+                                                                    value,
+                                                                ) =>
+                                                                    setItemMappings(
+                                                                        {
+                                                                            ...itemMappings,
+                                                                            [item.id]:
+                                                                                value,
+                                                                        },
+                                                                    )
+                                                                }
+                                                                placeholder="Cari SKU atau nama produk..."
+                                                                emptyText="Produk tidak ditemukan."
+                                                            />
+                                                        </div>
+                                                    ))}
+
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <Button
+                                                        type="submit"
+                                                        disabled={resolving}
+                                                        className="h-11 rounded-[8px] bg-[#312E81] text-white hover:bg-[#1E1B4B] md:h-9"
+                                                    >
+                                                        {resolving && (
+                                                            <Spinner />
+                                                        )}
+                                                        Simpan & Lanjutkan Agen
+                                                    </Button>
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline"
+                                                        onClick={() =>
+                                                            setCancelOpen(true)
+                                                        }
+                                                        className="h-11 rounded-[8px] border-[#FECDD3] bg-card text-xs font-medium text-[#BE123C] hover:bg-[#FFF1F2] hover:text-[#9F1239] md:h-9 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/50"
+                                                    >
+                                                        <XCircle
+                                                            className="size-3.5"
+                                                            aria-hidden="true"
+                                                        />
+                                                        Batalkan Pesanan
+                                                    </Button>
+                                                </div>
+                                            </form>
+                                        </section>
+                                    )}
+
+                                    {isAwaitingBuyer && (
+                                        <section className="rounded-[12px] border border-border bg-card p-5">
+                                            <h2 className="text-base font-semibold text-foreground">
+                                                Catat Keputusan Pembeli Manual
+                                            </h2>
+                                            <p className="mt-0.5 text-xs text-muted-foreground">
+                                                Gunakan form ini jika pembeli
+                                                mengonfirmasi melalui telepon
+                                                atau di luar WhatsApp.
+                                            </p>
+                                            <form
+                                                onSubmit={handleManualDecision}
+                                                className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[200px_1fr_auto]"
+                                            >
+                                                <Select
+                                                    value={
+                                                        manualDecisionForm.data
+                                                            .decision
+                                                    }
+                                                    onValueChange={(value) =>
+                                                        manualDecisionForm.setData(
+                                                            'decision',
+                                                            value,
+                                                        )
+                                                    }
+                                                >
+                                                    <SelectTrigger
+                                                        aria-label="Keputusan pembeli"
+                                                        className="w-full"
+                                                    >
+                                                        <SelectValue />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                        <SelectItem value="CONFIRM">
+                                                            Konfirmasi Semua
+                                                        </SelectItem>
+                                                        <SelectItem value="BACKORDER_REST">
+                                                            Kirim + Tunggu Stok
+                                                        </SelectItem>
+                                                        <SelectItem value="CANCEL_REST">
+                                                            Kirim + Batal Sisa
+                                                        </SelectItem>
+                                                        <SelectItem value="CANCEL_ALL">
+                                                            Batalkan Semua
+                                                        </SelectItem>
+                                                    </SelectContent>
+                                                </Select>
+                                                <Input
+                                                    required
+                                                    placeholder="Catatan wajib (mis. dikonfirmasi via telepon 10.15)"
+                                                    value={
+                                                        manualDecisionForm.data
+                                                            .note
+                                                    }
+                                                    onChange={(e) =>
+                                                        manualDecisionForm.setData(
+                                                            'note',
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                />
+                                                <Button
+                                                    type="submit"
+                                                    disabled={
+                                                        manualDecisionForm.processing
+                                                    }
+                                                >
+                                                    Catat
+                                                </Button>
+                                            </form>
+                                            <InputError
+                                                message={
+                                                    manualDecisionForm.errors
+                                                        .note
+                                                }
+                                            />
+                                        </section>
+                                    )}
                                     {(order.agent_summary ||
                                         order.anomaly_flags.length > 0) && (
                                         <div className="space-y-2 rounded-[8px] border border-border bg-[#F1F5F9]/70 p-3.5 text-xs leading-relaxed text-foreground dark:bg-indigo-950/30">
@@ -966,257 +1285,6 @@ export default function OrderShow({
                                 />
                             )}
                         </section>
-
-                        {isNeedsReview && (
-                            <section className="rounded-[12px] border border-[#FDE68A] bg-[#FFFBEB]/60 p-5 dark:border-amber-800 dark:bg-amber-950/20">
-                                <h2 className="text-base font-semibold text-[#78350F] dark:text-amber-200">
-                                    Selesaikan Tinjauan Admin
-                                </h2>
-                                <p className="mt-1 text-xs text-[#78350F]/90 dark:text-amber-200/90">
-                                    Pilih produk yang belum cocok atau daftarkan
-                                    mitra baru. Sistem otomatis mengingat nama
-                                    panggilan produk tersebut dan melanjutkan
-                                    proses.
-                                </p>
-
-                                <form
-                                    onSubmit={handleResolve}
-                                    className="mt-4 space-y-4"
-                                >
-                                    {!order.buyer && (
-                                        <div className="space-y-3 rounded-[8px] border border-border bg-card p-3.5">
-                                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                                <Label htmlFor="resolve-buyer">
-                                                    Identifikasi Mitra Pembeli
-                                                </Label>
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        setRegisterNewBuyer(
-                                                            (v) => !v,
-                                                        )
-                                                    }
-                                                    className="cursor-pointer text-xs font-medium text-primary hover:underline"
-                                                >
-                                                    {registerNewBuyer
-                                                        ? 'Pilih Mitra Terdaftar'
-                                                        : 'Daftarkan Mitra Baru'}
-                                                </button>
-                                            </div>
-                                            {!registerNewBuyer ? (
-                                                <SearchableCombobox
-                                                    id="resolve-buyer"
-                                                    options={buyerOptions}
-                                                    value={resolveBuyerId}
-                                                    onChange={setResolveBuyerId}
-                                                    placeholder="Cari nama toko atau nomor WA..."
-                                                    emptyText="Mitra pembeli tidak ditemukan."
-                                                />
-                                            ) : (
-                                                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                                                    <Input
-                                                        required
-                                                        placeholder="Nama Toko"
-                                                        value={
-                                                            newBuyer.store_name
-                                                        }
-                                                        onChange={(e) =>
-                                                            setNewBuyer({
-                                                                ...newBuyer,
-                                                                store_name:
-                                                                    e.target
-                                                                        .value,
-                                                            })
-                                                        }
-                                                    />
-                                                    <Input
-                                                        required
-                                                        placeholder="Nama Pemilik"
-                                                        value={
-                                                            newBuyer.owner_name
-                                                        }
-                                                        onChange={(e) =>
-                                                            setNewBuyer({
-                                                                ...newBuyer,
-                                                                owner_name:
-                                                                    e.target
-                                                                        .value,
-                                                            })
-                                                        }
-                                                    />
-                                                    <Input
-                                                        required
-                                                        placeholder="Nomor WA (+62...)"
-                                                        value={newBuyer.phone}
-                                                        onChange={(e) =>
-                                                            setNewBuyer({
-                                                                ...newBuyer,
-                                                                phone: e.target
-                                                                    .value,
-                                                            })
-                                                        }
-                                                    />
-                                                    <Input
-                                                        placeholder="Alamat"
-                                                        value={newBuyer.address}
-                                                        onChange={(e) =>
-                                                            setNewBuyer({
-                                                                ...newBuyer,
-                                                                address:
-                                                                    e.target
-                                                                        .value,
-                                                            })
-                                                        }
-                                                    />
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
-
-                                    {order.items
-                                        .filter((item) => !item.product_id)
-                                        .map((item) => (
-                                            <div
-                                                key={item.id}
-                                                className="space-y-1.5 rounded-[8px] border border-border bg-card p-3.5"
-                                            >
-                                                <Label
-                                                    htmlFor={`map-${item.id}`}
-                                                >
-                                                    Petakan item:{' '}
-                                                    <span className="font-mono">
-                                                        {item.raw_name}
-                                                    </span>{' '}
-                                                    ({item.requested_qty}{' '}
-                                                    {item.raw_unit ?? 'unit'})
-                                                </Label>
-                                                {item.match_candidates.length >
-                                                    0 && (
-                                                    <p className="text-xs text-muted-foreground">
-                                                        Kandidat AI:{' '}
-                                                        {item.match_candidates
-                                                            .map(
-                                                                (c) =>
-                                                                    `${c.sku} (${Math.round(c.score * 100)}%)`,
-                                                            )
-                                                            .join(', ')}
-                                                    </p>
-                                                )}
-                                                <SearchableCombobox
-                                                    id={`map-${item.id}`}
-                                                    options={
-                                                        productOptionsByItemId[
-                                                            item.id
-                                                        ] ?? []
-                                                    }
-                                                    value={
-                                                        itemMappings[item.id] ??
-                                                        ''
-                                                    }
-                                                    onChange={(value) =>
-                                                        setItemMappings({
-                                                            ...itemMappings,
-                                                            [item.id]: value,
-                                                        })
-                                                    }
-                                                    placeholder="Cari SKU atau nama produk..."
-                                                    emptyText="Produk tidak ditemukan."
-                                                />
-                                            </div>
-                                        ))}
-
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <Button
-                                            type="submit"
-                                            disabled={resolving}
-                                            className="h-11 rounded-[8px] bg-[#312E81] text-white hover:bg-[#1E1B4B] md:h-9"
-                                        >
-                                            {resolving && <Spinner />}
-                                            Simpan & Lanjutkan Agen
-                                        </Button>
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            onClick={() => setCancelOpen(true)}
-                                            className="h-11 rounded-[8px] border-[#FECDD3] bg-card text-xs font-medium text-[#BE123C] hover:bg-[#FFF1F2] hover:text-[#9F1239] md:h-9 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/50"
-                                        >
-                                            <XCircle
-                                                className="size-3.5"
-                                                aria-hidden="true"
-                                            />
-                                            Batalkan Pesanan
-                                        </Button>
-                                    </div>
-                                </form>
-                            </section>
-                        )}
-
-                        {isAwaitingBuyer && (
-                            <section className="rounded-[12px] border border-border bg-card p-5">
-                                <h2 className="text-base font-semibold text-foreground">
-                                    Catat Keputusan Pembeli Manual
-                                </h2>
-                                <p className="mt-0.5 text-xs text-muted-foreground">
-                                    Gunakan form ini jika pembeli mengonfirmasi
-                                    melalui telepon atau di luar WhatsApp.
-                                </p>
-                                <form
-                                    onSubmit={handleManualDecision}
-                                    className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[200px_1fr_auto]"
-                                >
-                                    <Select
-                                        value={manualDecisionForm.data.decision}
-                                        onValueChange={(value) =>
-                                            manualDecisionForm.setData(
-                                                'decision',
-                                                value,
-                                            )
-                                        }
-                                    >
-                                        <SelectTrigger
-                                            aria-label="Keputusan pembeli"
-                                            className="w-full"
-                                        >
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="CONFIRM">
-                                                Konfirmasi Semua
-                                            </SelectItem>
-                                            <SelectItem value="BACKORDER_REST">
-                                                Kirim + Tunggu Stok
-                                            </SelectItem>
-                                            <SelectItem value="CANCEL_REST">
-                                                Kirim + Batal Sisa
-                                            </SelectItem>
-                                            <SelectItem value="CANCEL_ALL">
-                                                Batalkan Semua
-                                            </SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                    <Input
-                                        required
-                                        placeholder="Catatan wajib (mis. dikonfirmasi via telepon 10.15)"
-                                        value={manualDecisionForm.data.note}
-                                        onChange={(e) =>
-                                            manualDecisionForm.setData(
-                                                'note',
-                                                e.target.value,
-                                            )
-                                        }
-                                    />
-                                    <Button
-                                        type="submit"
-                                        disabled={manualDecisionForm.processing}
-                                    >
-                                        Catat
-                                    </Button>
-                                </form>
-                                <InputError
-                                    message={manualDecisionForm.errors.note}
-                                />
-                            </section>
-                        )}
                     </div>
 
                     <div className="flex min-w-0 flex-col gap-4">

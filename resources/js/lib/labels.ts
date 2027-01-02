@@ -18,7 +18,7 @@ const ANOMALY_FLAG_LABELS: Record<string, string> = {
     PARTIAL_STOCK: 'Stok Kurang dari Permintaan',
     OUT_OF_STOCK: 'Stok Habis',
     UNMAPPED_SKU: 'Produk Belum Cocok',
-    LOW_CONFIDENCE_MATCH: 'Kecocokan Rendah',
+    LOW_CONFIDENCE_MATCH: 'Produk Belum Cocok',
     UNKNOWN_BUYER: 'Pembeli Baru',
     DUPLICATE_ORDER: 'Potensi Duplikat',
     QTY_OUTLIER: 'Jumlah Tidak Wajar',

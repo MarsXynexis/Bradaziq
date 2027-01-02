@@ -129,7 +129,7 @@ test('product matcher handles low confidence candidates, learned aliases, unmapp
         ->and($exact['unit_mismatch'])->toBeFalse();
 
     $partial = $matcher->match('minyak goreng merk bunga 2 liter', 'kardus');
-    expect($partial['flag'])->toBe(AnomalyFlag::LOW_CONFIDENCE_MATCH)
+    expect($partial['flag'])->toBe(AnomalyFlag::UNMAPPED_SKU)
         ->and($partial['candidates'])->not->toBeEmpty()
         ->and(count($partial['candidates']))->toBeLessThanOrEqual(3)
         ->and(collect($partial['candidates'])->pluck('sku'))->toContain('MYK-BM-2L')

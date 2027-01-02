@@ -4,12 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AgentLogPanel } from '@/components/erp/agent-log-panel';
 import { InputPoModal } from '@/components/erp/input-po-modal';
 import { WaMessageContent } from '@/components/erp/wa-message-content';
-import {
-    AnomalyFlagBadge,
-    ChannelBadge,
-    OrderStatusBadge,
-    PillBadge,
-} from '@/components/erp/status-badge';
+import { ChannelBadge, OrderStatusBadge } from '@/components/erp/status-badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useLiveReload } from '@/hooks/use-live-reload';
@@ -258,18 +253,6 @@ export default function SimulatorIndex({
                                         <ChannelBadge
                                             channel={selectedBuyer.channel}
                                         />
-                                        {activeOrder && (
-                                            <Link
-                                                href={`/orders/${activeOrder.id}`}
-                                            >
-                                                <PillBadge
-                                                    tone="slate"
-                                                    className="font-mono text-xs hover:border-[#C7D2FE]"
-                                                >
-                                                    {activeOrder.order_code}
-                                                </PillBadge>
-                                            </Link>
-                                        )}
                                     </div>
                                 </div>
 
@@ -509,19 +492,9 @@ export default function SimulatorIndex({
                                                 status={activeOrder.status}
                                             />
                                         </div>
-                                        {activeOrder.anomaly_flags.length >
-                                            0 && (
-                                            <div className="flex flex-wrap gap-1">
-                                                {activeOrder.anomaly_flags.map(
-                                                    (flag) => (
-                                                        <AnomalyFlagBadge
-                                                            key={flag}
-                                                            flag={flag}
-                                                        />
-                                                    ),
-                                                )}
-                                            </div>
-                                        )}
+                                        <span className="font-mono text-xs font-semibold text-[#92400E] dark:text-amber-200">
+                                            {activeOrder.order_code}
+                                        </span>
                                     </Link>
                                 ) : null
                             }

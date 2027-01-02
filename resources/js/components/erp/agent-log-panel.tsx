@@ -305,7 +305,7 @@ export function AgentLogPanel({
                                                             tone="amber"
                                                             className="px-1.5 py-0 text-xs"
                                                         >
-                                                            Perlu Cek
+                                                            Perlu Tinjauan
                                                         </PillBadge>
                                                     )}
                                                     {step.duration_ms !==

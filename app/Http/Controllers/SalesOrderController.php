@@ -592,6 +592,7 @@ class SalesOrderController extends Controller
 
         $body = trim((string) $validated['body']);
         $message = $whatsapp->sendText($salesOrder->buyer, $body, $salesOrder);
+        $salesOrder->touch();
 
         /** @var User $actor */
         $actor = $request->user();

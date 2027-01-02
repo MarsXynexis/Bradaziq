@@ -597,7 +597,7 @@ class FulfillmentToolRegistry
                                 $detectedFlags[] = AnomalyFlag::UNMAPPED_SKU->value;
                                 $matchCandidates = $candidates;
                             } elseif ($matchFlag === AnomalyFlag::LOW_CONFIDENCE_MATCH->value || ((float) $best['score']) < ProductMatcherService::CONFIDENCE_THRESHOLD) {
-                                $detectedFlags[] = AnomalyFlag::LOW_CONFIDENCE_MATCH->value;
+                                $detectedFlags[] = AnomalyFlag::UNMAPPED_SKU->value;
                                 $matchScore = (float) $best['score'];
                                 $matchCandidates = $candidates;
                             } else {

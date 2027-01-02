@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\AgentTrigger;
 use App\Enums\MessageChannel;
 use App\Enums\MessageDirection;
 use App\Enums\OrderStatus;
@@ -378,5 +379,68 @@ test('simulator endpoint does not create an order for pure greeting text', funct
         ->assertSessionHas('success', 'Pesan terdeteksi bukan pesanan, sehingga tidak dimasukkan ke Pesanan Masuk.');
 
     expect(SalesOrder::query()->count())->toBe($ordersBefore);
+    Bus::assertNotDispatched(RunFulfillmentAgent::class);
+});
+
+test('buyer clarification reply merges into recent NEEDS_REVIEW order instead of creating a new SO', function () {
+    Bus::fake([RunFulfillmentAgent::class]);
+
+    $buyer = Buyer::query()->where('store_name', 'Toko Sumber Rejeki')->firstOrFail();
+    $reviewOrder = SalesOrder::create([
+        'order_code' => 'SO-REVIEW-0001',
+        'buyer_id' => $buyer->id,
+        'source' => 'SIMULATOR',
+        'raw_text' => 'mi sedap 2 dus deh',
+        'status' => OrderStatus::NEEDS_REVIEW,
+        'revision' => 1,
+        'total_amount' => 0,
+        'anomaly_flags' => ['LOW_CONFIDENCE_MATCH'],
+    ]);
+    $ordersBefore = SalesOrder::query()->count();
+
+    $router = app(InboundMessageRouter::class);
+    $result = $router->handleInbound($buyer->phone, 'mi sedap yang goreng mas', null, MessageChannel::SIMULATOR);
+
+    $reviewOrder->refresh();
+
+    expect($result['action'])->toBe('DISPATCHED_REVIEW_CLARIFICATION_AGENT')
+        ->and($result['order']?->id)->toBe($reviewOrder->id)
+        ->and($result['message']->sales_order_id)->toBe($reviewOrder->id)
+        ->and(SalesOrder::query()->count())->toBe($ordersBefore)
+        ->and($reviewOrder->raw_text)->toContain('mi sedap 2 dus deh')
+        ->and($reviewOrder->raw_text)->toContain('mi sedap yang goreng mas');
+
+    Bus::assertDispatched(RunFulfillmentAgent::class, function (RunFulfillmentAgent $job) use ($reviewOrder): bool {
+        return $job->salesOrderId === $reviewOrder->id
+            && $job->trigger === AgentTrigger::RERUN
+            && $job->inboundText === 'mi sedap yang goreng mas';
+    });
+});
+
+test('pure greeting does not overwrite or rerun a recent NEEDS_REVIEW order', function () {
+    Bus::fake([RunFulfillmentAgent::class]);
+
+    $buyer = Buyer::query()->where('store_name', 'Toko Sumber Rejeki')->firstOrFail();
+    $reviewOrder = SalesOrder::create([
+        'order_code' => 'SO-REVIEW-0002',
+        'buyer_id' => $buyer->id,
+        'source' => 'SIMULATOR',
+        'raw_text' => 'mi sedap 2 dus deh',
+        'status' => OrderStatus::NEEDS_REVIEW,
+        'revision' => 1,
+        'total_amount' => 0,
+        'anomaly_flags' => ['LOW_CONFIDENCE_MATCH'],
+    ]);
+    $ordersBefore = SalesOrder::query()->count();
+
+    $router = app(InboundMessageRouter::class);
+    $result = $router->handleInbound($buyer->phone, 'halo admin', null, MessageChannel::SIMULATOR);
+
+    $reviewOrder->refresh();
+
+    expect($result['action'])->toBe('IGNORED_NON_ORDER')
+        ->and(SalesOrder::query()->count())->toBe($ordersBefore)
+        ->and($reviewOrder->raw_text)->toBe('mi sedap 2 dus deh');
+
     Bus::assertNotDispatched(RunFulfillmentAgent::class);
 });
