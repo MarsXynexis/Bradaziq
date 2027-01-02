@@ -28,6 +28,7 @@ class OrderDecisionService
         private PricingService $pricing,
         private ProductMatcherService $matcher,
         private WhatsAppService $whatsapp,
+        private WhatsAppMessageFormatter $formatter,
         private AuditService $audit,
         private AgentStepRecorder $steps,
     ) {}
@@ -377,14 +378,7 @@ class OrderDecisionService
 
         $lockedOrder->loadMissing('buyer');
         if ($lockedOrder->buyer !== null) {
-            $reply = match ($lockedOrder->status) {
-                OrderStatus::PENDING_APPROVAL => $childBackorder instanceof SalesOrder
-                    ? "Terima kasih. Pesanan {$lockedOrder->order_code} diteruskan untuk verifikasi Manajer. Sisa stok dicatat sebagai backorder {$childBackorder->order_code} dengan harga terkunci."
-                    : "Terima kasih. Konfirmasi pesanan {$lockedOrder->order_code} diterima dan sedang menunggu verifikasi Manajer.",
-                OrderStatus::WAITING_STOCK => "Terima kasih. Pesanan {$lockedOrder->order_code} dicatat dalam antrean tunggu stok dengan harga terkunci.",
-                OrderStatus::CANCELLED => "Pesanan {$lockedOrder->order_code} telah dibatalkan. Reservasi stok telah dilepas.",
-                default => "Pembaruan pesanan {$lockedOrder->order_code} telah dicatat.",
-            };
+            $reply = $this->formatter->buyerDecisionReply($lockedOrder, $childBackorder);
 
             $this->whatsapp->sendText($lockedOrder->buyer, $reply, $lockedOrder);
         }
@@ -523,6 +517,83 @@ class OrderDecisionService
         );
 
         RunFulfillmentAgent::dispatch($lockedOrder->id, AgentTrigger::REVIEW_RESOLVED);
+
+        return $lockedOrder->load('items.product', 'buyer');
+    }
+
+    public function cancelOrder(SalesOrder $order, User $actor, string $reason): SalesOrder
+    {
+        $trimmedReason = trim($reason);
+        if ($trimmedReason === '') {
+            throw new DomainException('Alasan pembatalan wajib diisi.');
+        }
+
+        $allowedStatuses = [
+            OrderStatus::RECEIVED,
+            OrderStatus::NEEDS_REVIEW,
+            OrderStatus::AGENT_FAILED,
+            OrderStatus::WAITING_STOCK,
+        ];
+
+        $didTransition = false;
+
+        $lockedOrder = DB::transaction(function () use ($order, $actor, $trimmedReason, $allowedStatuses, &$didTransition): SalesOrder {
+            $so = SalesOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            if ($so->status === OrderStatus::CANCELLED) {
+                return $so;
+            }
+
+            if (! in_array($so->status, $allowedStatuses, true)) {
+                throw new DomainException("Pesanan berstatus {$so->status->value} tidak dapat dibatalkan melalui aksi ini.");
+            }
+
+            $beforeStatus = $so->status->value;
+            $this->inventory->releaseReservations($so);
+
+            $so->status = OrderStatus::CANCELLED;
+            $so->buyer_decision = BuyerDecision::CANCEL_ALL;
+            $so->buyer_decision_source = BuyerDecisionSource::MANUAL;
+            $so->buyer_decision_note = $trimmedReason;
+            $so->confirm_expires_at = null;
+            $so->save();
+
+            $this->audit->log(
+                $actor,
+                'order.cancelled',
+                'sales_order',
+                $so->id,
+                ['status' => $beforeStatus],
+                ['status' => OrderStatus::CANCELLED->value],
+                $trimmedReason,
+            );
+
+            $didTransition = true;
+
+            return $so;
+        });
+
+        if ($didTransition) {
+            $this->steps->record(
+                $lockedOrder,
+                AgentStepKind::HUMAN_GATE,
+                AgentStepStatus::FAILED,
+                toolName: 'cancel_order',
+                toolTier: ToolTier::DRAFT,
+                outputSummary: "Pesanan dibatalkan oleh {$actor->name}. Reservasi stok dilepas.",
+                outputJson: ['cancelled_by' => $actor->name, 'reason' => $trimmedReason],
+                actor: $actor,
+            );
+
+            $lockedOrder->loadMissing('buyer');
+            if ($lockedOrder->buyer !== null) {
+                $this->whatsapp->sendText(
+                    $lockedOrder->buyer,
+                    $this->formatter->orderCancelled($lockedOrder),
+                    $lockedOrder,
+                );
+            }
+        }
 
         return $lockedOrder->load('items.product', 'buyer');
     }

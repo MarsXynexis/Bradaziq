@@ -278,7 +278,7 @@ test('orchestrator runs end-to-end partial stock order via Prism Gemini HTTP loo
         ->and($oil->on_hand)->toBe($oilOnHandBefore)
         ->and($oil->reservedQty())->toBe(25)
         ->and($oil->availableQty())->toBe($oilOnHandBefore - 25)
-        ->and($waOut->body)->toContain('estimasi, final setelah verifikasi')
+        ->and($waOut->body)->toContain('estimasi dan final setelah verifikasi')
         ->and($waOut->payload['buttons'] ?? [])->toHaveCount(3);
 
     $steps = AgentStep::query()->where('agent_run_id', $run->id)->orderBy('step_no')->get();

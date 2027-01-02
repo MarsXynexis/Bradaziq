@@ -26,6 +26,7 @@ use App\Services\Agent\FulfillmentAgentOrchestrator;
 use App\Services\FulfillmentService;
 use App\Services\InboundMessageRouter;
 use App\Services\InventoryService;
+use App\Services\MidtransService;
 use App\Services\PdfDocumentService;
 use App\Services\WhatsAppService;
 use Database\Seeders\DemoDataSeeder;
@@ -872,7 +873,7 @@ test('inbound message router sends immediate processing ack when order or buyer 
         ->and($replyAck->body)->toContain('sedang diproses');
 });
 
-test('settled payment sends only receipt PDF and shipping status follow-up without delivery order', function () {
+test('settled payment sends single receipt PDF with shipping notice and URL only in fallback', function () {
     config()->set('services.wa_provider', 'baileys');
     config()->set('services.baileys.url', 'http://wa-gateway:3001');
     config()->set('services.baileys.secret', 'test-baileys-secret');
@@ -915,8 +916,7 @@ test('settled payment sends only receipt PDF and shipping status follow-up witho
 
     Http::fake([
         'http://wa-gateway:3001/send' => Http::sequence()
-            ->push(['ok' => true, 'id' => 'BAE-DOC-1', 'mode' => 'document'], 200)
-            ->push(['ok' => true, 'id' => 'BAE-TXT-2', 'mode' => 'text'], 200),
+            ->push(['ok' => true, 'id' => 'BAE-DOC-1', 'mode' => 'document'], 200),
     ]);
 
     $paidOrder = app(FulfillmentService::class)->simulateDemoPayment($order, $manager);
@@ -939,25 +939,354 @@ test('settled payment sends only receipt PDF and shipping status follow-up witho
         ->orderBy('id')
         ->get();
 
-    expect($outMessages)->toHaveCount(2)
-        ->and($outMessages[0]->body)->toContain('No. Kwitansi: '.$receiptNo)
-        ->and($outMessages[0]->body)->toContain('Unduh Kwitansi:')
+    expect($outMessages)->toHaveCount(1)
+        ->and($outMessages[0]->body)->toContain('*PEMBAYARAN DITERIMA [DEMO]*')
+        ->and($outMessages[0]->body)->toContain("No. Kwitansi: *{$receiptNo}*")
+        ->and($outMessages[0]->body)->toContain('status pengiriman pesanan Anda')
+        ->and($outMessages[0]->body)->not->toContain('http')
         ->and($outMessages[0]->body)->not->toContain('Surat Jalan')
-        ->and($outMessages[0]->body)->not->toContain('No. DO')
-        ->and($outMessages[1]->body)->toBe('Mohon menunggu konfirmasi selanjutnya untuk status pengiriman');
+        ->and($outMessages[0]->body)->not->toContain('No. DO');
 
     $recorded = Http::recorded();
-    expect($recorded)->toHaveCount(2);
+    expect($recorded)->toHaveCount(1);
 
     $firstPayload = $recorded[0][0]->data();
     expect($firstPayload['document']['mimetype'])->toBe('application/pdf')
         ->and($firstPayload['document']['filename'])->toBe("{$receiptNo}.pdf")
         ->and((string) $firstPayload['document']['base64'])->not->toBe('')
-        ->and((string) $firstPayload['text'])->not->toContain('Surat Jalan');
+        ->and((string) $firstPayload['text'])->not->toContain('http')
+        ->and((string) $firstPayload['fallback_text'])->toContain('Unduh Kwitansi PDF:')
+        ->and((string) $firstPayload['fallback_text'])->toContain('/documents/receipts/');
+});
 
-    $secondPayload = $recorded[1][0]->data();
-    expect($secondPayload)->not->toHaveKey('document')
-        ->and($secondPayload['text'])->toBe('Mohon menunggu konfirmasi selanjutnya untuk status pengiriman');
+test('approved order sends invoice PDF attachment followed by separate payment link message', function () {
+    config()->set('services.wa_provider', 'baileys');
+    config()->set('services.baileys.url', 'http://wa-gateway:3001');
+    config()->set('services.baileys.secret', 'test-baileys-secret');
+    config()->set('services.midtrans.server_key', 'SB-Mid-server-test-key');
+    config()->set('services.midtrans.is_production', false);
+
+    $manager = User::query()->where('email', 'manager@bradaziq.test')->firstOrFail();
+    $buyer = Buyer::query()->where('store_name', 'Toko Sumber Rejeki')->firstOrFail();
+    $buyer->channel = BuyerChannel::WHATSAPP;
+    $buyer->save();
+    $indomie = Product::query()->where('sku', 'IND-GRG-40')->firstOrFail();
+
+    $order = SalesOrder::create([
+        'order_code' => 'SO-INV-PDF-0001',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::WA_WEBHOOK,
+        'status' => OrderStatus::PENDING_APPROVAL,
+        'revision' => 1,
+        'total_amount' => 1160000,
+    ]);
+    SalesOrderItem::create([
+        'sales_order_id' => $order->id,
+        'product_id' => $indomie->id,
+        'raw_name' => $indomie->name,
+        'requested_qty' => 10,
+        'fulfillable_qty' => 10,
+        'backorder_qty' => 0,
+        'unit_price' => 116000,
+        'subtotal' => 1160000,
+    ]);
+    app(InventoryService::class)->createSoftReservations($order->fresh());
+
+    Http::fake([
+        'https://app.sandbox.midtrans.com/snap/v1/transactions' => Http::response([
+            'token' => 'snap-token-123',
+            'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v4/redirection/test-link',
+        ], 201),
+        'http://wa-gateway:3001/send' => Http::sequence()
+            ->push(['ok' => true, 'id' => 'BAE-INV-DOC', 'mode' => 'document'], 200)
+            ->push(['ok' => true, 'id' => 'BAE-PAY-TXT', 'mode' => 'text'], 200),
+    ]);
+
+    $approved = app(FulfillmentService::class)->approveOrder($order, $manager);
+    $invoiceNo = $approved->invoice->invoice_no;
+
+    $outMessages = WaMessage::query()
+        ->where('sales_order_id', $order->id)
+        ->where('direction', MessageDirection::OUT)
+        ->orderBy('id')
+        ->get();
+
+    expect($outMessages)->toHaveCount(2)
+        ->and($outMessages[0]->type->value)->toBe('DOCUMENT')
+        ->and($outMessages[0]->body)->toContain('*PESANAN DISETUJUI*')
+        ->and($outMessages[0]->body)->toContain("No. Invoice: *{$invoiceNo}*")
+        ->and($outMessages[0]->body)->not->toContain('http')
+        ->and($outMessages[1]->type->value)->toBe('TEXT')
+        ->and($outMessages[1]->body)->toContain('*TAUTAN PEMBAYARAN*')
+        ->and($outMessages[1]->body)->toContain('https://app.sandbox.midtrans.com/snap/v4/redirection/test-link');
+
+    $waCalls = collect(Http::recorded())
+        ->filter(fn (array $pair): bool => $pair[0]->url() === 'http://wa-gateway:3001/send')
+        ->values();
+
+    expect($waCalls)->toHaveCount(2);
+
+    $docPayload = $waCalls[0][0]->data();
+    expect($docPayload['document']['mimetype'])->toBe('application/pdf')
+        ->and($docPayload['document']['filename'])->toBe("{$invoiceNo}.pdf")
+        ->and((string) $docPayload['document']['base64'])->not->toBe('')
+        ->and((string) $docPayload['text'])->not->toContain('http')
+        ->and((string) $docPayload['fallback_text'])->toContain('Unduh Invoice PDF:')
+        ->and((string) $docPayload['fallback_text'])->toContain('/documents/invoices/');
+
+    $payPayload = $waCalls[1][0]->data();
+    expect($payPayload)->not->toHaveKey('document')
+        ->and((string) $payPayload['text'])->toContain('*TAUTAN PEMBAYARAN*')
+        ->and((string) $payPayload['text'])->toContain('https://app.sandbox.midtrans.com/snap/v4/redirection/test-link');
+});
+
+test('admin can cancel NEEDS_REVIEW order, release soft reservations, log audit, and notify buyer without leaking reason', function () {
+    $admin = User::query()->where('email', 'admin@bradaziq.test')->firstOrFail();
+    $buyer = Buyer::query()->where('store_name', 'Toko Sumber Rejeki')->firstOrFail();
+    $indomie = Product::query()->where('sku', 'IND-GRG-40')->firstOrFail();
+    $availableBefore = $indomie->availableQty();
+
+    $order = SalesOrder::create([
+        'order_code' => 'SO-CANCEL-REV-01',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::WA_WEBHOOK,
+        'status' => OrderStatus::NEEDS_REVIEW,
+        'revision' => 1,
+        'total_amount' => 590000,
+        'anomaly_flags' => ['LOW_CONFIDENCE_MATCH'],
+    ]);
+    SalesOrderItem::create([
+        'sales_order_id' => $order->id,
+        'product_id' => null,
+        'raw_name' => 'om Sentot',
+        'requested_qty' => 3,
+        'fulfillable_qty' => 0,
+        'backorder_qty' => 0,
+        'unit_price' => 0,
+        'subtotal' => 0,
+    ]);
+    SalesOrderItem::create([
+        'sales_order_id' => $order->id,
+        'product_id' => $indomie->id,
+        'raw_name' => 'Indomie goreng',
+        'requested_qty' => 5,
+        'fulfillable_qty' => 5,
+        'backorder_qty' => 0,
+        'unit_price' => 118000,
+        'subtotal' => 590000,
+    ]);
+    app(InventoryService::class)->createSoftReservations($order->fresh());
+    expect($indomie->fresh()->availableQty())->toBe($availableBefore - 5);
+
+    $this->actingAs($admin)
+        ->post("/orders/{$order->id}/cancel", [
+            'reason' => 'Catatan internal: buyer menolak alternatif',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    $order->refresh();
+    expect($order->status)->toBe(OrderStatus::CANCELLED)
+        ->and($order->buyer_decision?->value)->toBe('CANCEL_ALL')
+        ->and($order->buyer_decision_source?->value)->toBe('MANUAL')
+        ->and($order->buyer_decision_note)->toBe('Catatan internal: buyer menolak alternatif')
+        ->and($indomie->fresh()->availableQty())->toBe($availableBefore)
+        ->and(AuditLog::query()->where('action', 'order.cancelled')->where('entity_id', $order->id)->exists())->toBeTrue()
+        ->and(AgentStep::query()->where('sales_order_id', $order->id)->where('tool_name', 'cancel_order')->exists())->toBeTrue();
+
+    $waOut = WaMessage::query()
+        ->where('sales_order_id', $order->id)
+        ->where('direction', MessageDirection::OUT)
+        ->latest('id')
+        ->firstOrFail();
+    expect($waOut->body)->toContain('telah dibatalkan')
+        ->and($waOut->body)->not->toContain('Catatan internal');
+});
+
+test('pre-approval cancel works on AGENT_FAILED with null buyer and rejects PENDING_APPROVAL or PAID orders', function () {
+    $admin = User::query()->where('email', 'admin@bradaziq.test')->firstOrFail();
+    $buyer = Buyer::query()->firstOrFail();
+
+    $failed = SalesOrder::create([
+        'order_code' => 'SO-CANCEL-FAIL-01',
+        'buyer_id' => null,
+        'source' => OrderSource::UPLOAD,
+        'status' => OrderStatus::AGENT_FAILED,
+        'revision' => 1,
+        'total_amount' => 0,
+    ]);
+
+    $this->actingAs($admin)
+        ->post("/orders/{$failed->id}/cancel", ['reason' => 'File bukan nota pesanan'])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+    expect($failed->fresh()->status)->toBe(OrderStatus::CANCELLED);
+
+    $pending = SalesOrder::create([
+        'order_code' => 'SO-CANCEL-PEND-01',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::WA_WEBHOOK,
+        'status' => OrderStatus::PENDING_APPROVAL,
+        'revision' => 1,
+        'total_amount' => 100000,
+    ]);
+
+    $this->actingAs($admin)
+        ->post("/orders/{$pending->id}/cancel", ['reason' => 'Coba batalkan'])
+        ->assertRedirect()
+        ->assertSessionHas('error');
+    expect($pending->fresh()->status)->toBe(OrderStatus::PENDING_APPROVAL);
+
+    $paid = SalesOrder::create([
+        'order_code' => 'SO-CANCEL-PAID-01',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::WA_WEBHOOK,
+        'status' => OrderStatus::PAID,
+        'revision' => 1,
+        'total_amount' => 100000,
+    ]);
+
+    $this->actingAs($admin)
+        ->post("/orders/{$paid->id}/cancel", ['reason' => 'Coba batalkan lunas'])
+        ->assertRedirect()
+        ->assertSessionHas('error');
+    expect($paid->fresh()->status)->toBe(OrderStatus::PAID);
+});
+
+test('midtrans createSnapTransaction sends callbacks.finish pointing to payment.finish', function () {
+    Http::fake([
+        'https://app.sandbox.midtrans.com/snap/v1/transactions' => Http::response([
+            'token' => 'snap-cb-token',
+            'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v4/redirection/snap-cb-token',
+        ], 201),
+    ]);
+
+    $buyer = Buyer::query()->firstOrFail();
+    $indomie = Product::query()->where('sku', 'IND-GRG-40')->firstOrFail();
+    $order = SalesOrder::create([
+        'order_code' => 'SO-MID-CB-01',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::WA_WEBHOOK,
+        'status' => OrderStatus::AWAITING_PAYMENT,
+        'revision' => 1,
+        'total_amount' => 236000,
+    ]);
+    SalesOrderItem::create([
+        'sales_order_id' => $order->id,
+        'product_id' => $indomie->id,
+        'raw_name' => $indomie->name,
+        'requested_qty' => 2,
+        'fulfillable_qty' => 2,
+        'approved_qty' => 2,
+        'backorder_qty' => 0,
+        'unit_price' => 118000,
+        'subtotal' => 236000,
+    ]);
+    $invoice = Invoice::create([
+        'sales_order_id' => $order->id,
+        'invoice_no' => 'INV-MID-CB-01',
+        'amount' => 236000,
+        'status' => 'UNPAID',
+        'expires_at' => now()->addHours(24),
+    ]);
+
+    app(MidtransService::class)->createSnapTransaction($invoice, $order);
+
+    Http::assertSent(function ($request): bool {
+        $data = $request->data();
+
+        return $request->url() === 'https://app.sandbox.midtrans.com/snap/v1/transactions'
+            && ($data['callbacks']['finish'] ?? null) === route('payment.finish');
+    });
+});
+
+test('public payment finish page verifies status server-to-server, resists forged params, and hides PII', function () {
+    $buyer = Buyer::query()->where('store_name', 'Toko Sumber Rejeki')->firstOrFail();
+    $indomie = Product::query()->where('sku', 'IND-GRG-40')->firstOrFail();
+
+    $order = SalesOrder::create([
+        'order_code' => 'SO-FIN-0001',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::WA_WEBHOOK,
+        'status' => OrderStatus::AWAITING_PAYMENT,
+        'revision' => 1,
+        'total_amount' => 1160000,
+    ]);
+    SalesOrderItem::create([
+        'sales_order_id' => $order->id,
+        'product_id' => $indomie->id,
+        'raw_name' => $indomie->name,
+        'requested_qty' => 10,
+        'fulfillable_qty' => 10,
+        'approved_qty' => 10,
+        'backorder_qty' => 0,
+        'unit_price' => 116000,
+        'subtotal' => 1160000,
+    ]);
+    app(InventoryService::class)->createSoftReservations($order->fresh());
+    app(InventoryService::class)->promoteSoftToHardReservations($order->fresh());
+
+    $invoice = Invoice::create([
+        'sales_order_id' => $order->id,
+        'invoice_no' => 'INV-FIN-0001',
+        'amount' => 1160000,
+        'status' => 'UNPAID',
+        'expires_at' => now()->addHours(24),
+    ]);
+
+    Http::fake([
+        'https://api.sandbox.midtrans.com/v2/INV-FIN-0001/status' => Http::sequence()
+            ->push([
+                'transaction_id' => 'MID-FIN-PEND-01',
+                'order_id' => 'INV-FIN-0001',
+                'currency' => 'IDR',
+                'gross_amount' => '1160000.00',
+                'transaction_status' => 'pending',
+            ], 200)
+            ->push([
+                'transaction_id' => 'MID-FIN-PAID-01',
+                'order_id' => 'INV-FIN-0001',
+                'payment_type' => 'qris',
+                'currency' => 'IDR',
+                'gross_amount' => '1160000.00',
+                'transaction_status' => 'settlement',
+            ], 200),
+    ]);
+
+    // Forged settlement query param while Midtrans says pending must NOT mark paid.
+    $this->get('/payment/finish?order_id=INV-FIN-0001&transaction_status=settlement')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('payment/finish')
+            ->where('state', 'pending')
+            ->where('invoiceNo', 'INV-FIN-0001')
+            ->where('isAuthenticated', false)
+            ->missing('buyer')
+            ->missing('order'))
+        ->assertDontSee('Toko Sumber Rejeki')
+        ->assertDontSee($buyer->phone);
+    expect($invoice->fresh()->status->value)->toBe('UNPAID');
+
+    // Once Midtrans confirms settlement server-to-server, invoice settles and renders paid.
+    $this->get('/payment/finish?order_id=INV-FIN-0001&transaction_status=settlement')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('payment/finish')
+            ->where('state', 'paid')
+            ->where('invoiceNo', 'INV-FIN-0001')
+            ->where('isAuthenticated', false))
+        ->assertDontSee('Toko Sumber Rejeki')
+        ->assertDontSee($buyer->phone);
+    expect($invoice->fresh()->status->value)->toBe('PAID')
+        ->and($order->fresh()->status)->toBe(OrderStatus::PAID);
+
+    // No params returns unknown cleanly.
+    $this->get('/payment/finish')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('payment/finish')
+            ->where('state', 'unknown')
+            ->where('invoiceNo', null));
 });
 
 test('soft deleting buyers and products enforces active guards, preserves history, allows reuse, and resets cleanly', function () {

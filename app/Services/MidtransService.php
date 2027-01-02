@@ -66,6 +66,9 @@ class MidtransService
             'credit_card' => [
                 'secure' => (bool) config('services.midtrans.is_3ds', true),
             ],
+            'callbacks' => [
+                'finish' => route('payment.finish'),
+            ],
         ];
 
         /** @var Response $response */
