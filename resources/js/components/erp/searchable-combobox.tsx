@@ -82,7 +82,9 @@ export function SearchableCombobox({
         }
 
         const selectedIdx = filtered.findIndex((opt) => opt.value === value);
-        setActiveIndex(selectedIdx >= 0 ? selectedIdx : filtered.length > 0 ? 0 : -1);
+        setActiveIndex(
+            selectedIdx >= 0 ? selectedIdx : filtered.length > 0 ? 0 : -1,
+        );
     }, [open, filtered, value]);
 
     useEffect(() => {

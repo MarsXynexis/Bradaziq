@@ -652,7 +652,7 @@ export default function OrderShow({
                                                     )}{' '}
                                                     WIB)
                                                 </p>
-                                                <blockquote className="rounded-[8px] border border-border bg-[#F8FAFC] p-3.5 text-xs leading-relaxed break-words whitespace-pre-line text-foreground [overflow-wrap:anywhere] dark:bg-muted/40">
+                                                <blockquote className="rounded-[8px] border border-border bg-[#F8FAFC] p-3.5 text-xs leading-relaxed [overflow-wrap:anywhere] break-words whitespace-pre-line text-foreground dark:bg-muted/40">
                                                     {order.raw_text}
                                                 </blockquote>
                                             </div>
@@ -933,7 +933,7 @@ export default function OrderShow({
                                         order.anomaly_flags.length > 0) && (
                                         <div className="space-y-2 rounded-[8px] border border-border bg-[#F1F5F9]/70 p-3.5 text-xs leading-relaxed text-foreground dark:bg-indigo-950/30">
                                             {order.agent_summary && (
-                                                <p className="break-words [overflow-wrap:anywhere]">
+                                                <p className="[overflow-wrap:anywhere] break-words">
                                                     {humanizeTechnicalText(
                                                         order.agent_summary,
                                                     )}

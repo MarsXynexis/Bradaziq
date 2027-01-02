@@ -97,7 +97,9 @@ function formatFlowTimestamp(iso: string | null): string {
         return '';
     }
 
-    return formatDateTime(iso) !== '-' ? formatDateTime(iso) : formatTimeOnly(iso);
+    return formatDateTime(iso) !== '-'
+        ? formatDateTime(iso)
+        : formatTimeOnly(iso);
 }
 
 export function OrderStatusFlow({
@@ -346,8 +348,7 @@ export function OrderStatusFlow({
                     step.tool_name === 'buyer_confirmation' ||
                     step.tool_name === 'record_buyer_decision',
             ),
-            description:
-                'Pesanan dibatalkan dan reservasi stok telah dilepas.',
+            description: 'Pesanan dibatalkan dan reservasi stok telah dilepas.',
             note: order.rejected_reason,
             noteLabel: 'Alasan pembatalan',
         });
@@ -449,8 +450,7 @@ export function OrderStatusFlow({
             tone: 'indigo',
             marker: 'processing',
             timestamp: null,
-            description:
-                'Pembayaran lunas. Menunggu pesanan ditandai dikirim.',
+            description: 'Pembayaran lunas. Menunggu pesanan ditandai dikirim.',
         });
     }
 
@@ -499,7 +499,7 @@ export function OrderStatusFlow({
                                     {item.description}
                                 </p>
                                 {item.note && (
-                                    <p className="rounded-[6px] border border-border bg-muted/40 px-2.5 py-1.5 text-xs leading-relaxed break-words text-muted-foreground [overflow-wrap:anywhere]">
+                                    <p className="rounded-[6px] border border-border bg-muted/40 px-2.5 py-1.5 text-xs leading-relaxed [overflow-wrap:anywhere] break-words text-muted-foreground">
                                         <span className="font-medium text-foreground">
                                             {item.noteLabel ?? 'Catatan'}:{' '}
                                         </span>

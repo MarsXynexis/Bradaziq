@@ -123,7 +123,7 @@ export function WaMessageContent({ message }: { message: WaMessageData }) {
             )}
 
             {body !== '' && (
-                <div className="min-w-0 break-words whitespace-pre-wrap [overflow-wrap:anywhere]">
+                <div className="min-w-0 [overflow-wrap:anywhere] break-words whitespace-pre-wrap">
                     {lines.map((line, index) => (
                         <div
                             key={index}
