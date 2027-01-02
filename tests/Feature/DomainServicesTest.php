@@ -252,7 +252,11 @@ test('fulfillment approve enforces manager role, BR-11, idempotency, PDF signed 
         ->and(Storage::disk('local')->exists($invoice->pdf_path))->toBeTrue();
 
     // BR-11: buyer invoice message contains the adjustment reason.
-    $waOut = WaMessage::query()->where('sales_order_id', $order->id)->latest('id')->firstOrFail();
+    $waOut = WaMessage::query()
+        ->where('sales_order_id', $order->id)
+        ->where('direction', 'OUT')
+        ->orderBy('id')
+        ->firstOrFail();
     expect($waOut->body)->toContain('Alokasi gudang terbatas');
 
     // Signed URL downloads 200; unsigned URL returns 403.
