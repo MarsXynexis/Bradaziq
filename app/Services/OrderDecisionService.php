@@ -526,4 +526,81 @@ class OrderDecisionService
 
         return $lockedOrder->load('items.product', 'buyer');
     }
+
+    public function cancelOrder(SalesOrder $order, User $actor, string $reason): SalesOrder
+    {
+        $trimmedReason = trim($reason);
+        if ($trimmedReason === '') {
+            throw new DomainException('Alasan pembatalan wajib diisi.');
+        }
+
+        $allowedStatuses = [
+            OrderStatus::RECEIVED,
+            OrderStatus::NEEDS_REVIEW,
+            OrderStatus::AGENT_FAILED,
+            OrderStatus::WAITING_STOCK,
+        ];
+
+        $didTransition = false;
+
+        $lockedOrder = DB::transaction(function () use ($order, $actor, $trimmedReason, $allowedStatuses, &$didTransition): SalesOrder {
+            $so = SalesOrder::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            if ($so->status === OrderStatus::CANCELLED) {
+                return $so;
+            }
+
+            if (! in_array($so->status, $allowedStatuses, true)) {
+                throw new DomainException("Pesanan berstatus {$so->status->value} tidak dapat dibatalkan melalui aksi ini.");
+            }
+
+            $beforeStatus = $so->status->value;
+            $this->inventory->releaseReservations($so);
+
+            $so->status = OrderStatus::CANCELLED;
+            $so->buyer_decision = BuyerDecision::CANCEL_ALL;
+            $so->buyer_decision_source = BuyerDecisionSource::MANUAL;
+            $so->buyer_decision_note = $trimmedReason;
+            $so->confirm_expires_at = null;
+            $so->save();
+
+            $this->audit->log(
+                $actor,
+                'order.cancelled',
+                'sales_order',
+                $so->id,
+                ['status' => $beforeStatus],
+                ['status' => OrderStatus::CANCELLED->value],
+                $trimmedReason,
+            );
+
+            $didTransition = true;
+
+            return $so;
+        });
+
+        if ($didTransition) {
+            $this->steps->record(
+                $lockedOrder,
+                AgentStepKind::HUMAN_GATE,
+                AgentStepStatus::FAILED,
+                toolName: 'cancel_order',
+                toolTier: ToolTier::DRAFT,
+                outputSummary: "Pesanan dibatalkan oleh {$actor->name}. Reservasi stok dilepas.",
+                outputJson: ['cancelled_by' => $actor->name, 'reason' => $trimmedReason],
+                actor: $actor,
+            );
+
+            $lockedOrder->loadMissing('buyer');
+            if ($lockedOrder->buyer !== null) {
+                $this->whatsapp->sendText(
+                    $lockedOrder->buyer,
+                    "Pesanan {$lockedOrder->order_code} telah dibatalkan. Reservasi stok telah dilepas. Silakan hubungi kami jika ingin memesan produk lain.",
+                    $lockedOrder,
+                );
+            }
+        }
+
+        return $lockedOrder->load('items.product', 'buyer');
+    }
 }

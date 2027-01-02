@@ -12,6 +12,7 @@ import {
     Send,
     Store,
     Truck,
+    XCircle,
 } from 'lucide-react';
 import { Fragment, useEffect, useState } from 'react';
 import { AgentLogPanel } from '@/components/erp/agent-log-panel';
@@ -167,6 +168,9 @@ export default function OrderShow({
     const [rejectOpen, setRejectOpen] = useState(false);
     const [rejectReason, setRejectReason] = useState('');
     const [rejecting, setRejecting] = useState(false);
+    const [cancelOpen, setCancelOpen] = useState(false);
+    const [cancelReason, setCancelReason] = useState('');
+    const [cancelling, setCancelling] = useState(false);
 
     const resolveMappingsInit: Record<number, string> = {};
     for (const item of order.items) {
@@ -249,8 +253,14 @@ export default function OrderShow({
     const isNeedsReview = order.status === 'NEEDS_REVIEW';
     const isAwaitingBuyer = order.status === 'AWAITING_BUYER';
     const isAwaitingPayment = order.status === 'AWAITING_PAYMENT';
+    const isWaitingStock = order.status === 'WAITING_STOCK';
     const isPaid = order.status === 'PAID';
     const isFailed = order.status === 'AGENT_FAILED';
+    const canCancelPreApproval =
+        isNeedsReview ||
+        isFailed ||
+        isWaitingStock ||
+        order.status === 'RECEIVED';
 
     const liveGrandTotal = order.items.reduce((sum, item) => {
         const qty = isPendingApproval
@@ -304,6 +314,23 @@ export default function OrderShow({
                     setRejectReason('');
                 },
                 onFinish: () => setRejecting(false),
+            },
+        );
+    };
+
+    const handleCancel = (e: React.FormEvent) => {
+        e.preventDefault();
+        setCancelling(true);
+        router.post(
+            `/orders/${order.id}/cancel`,
+            { reason: cancelReason },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setCancelOpen(false);
+                    setCancelReason('');
+                },
+                onFinish: () => setCancelling(false),
             },
         );
     };
@@ -487,6 +514,21 @@ export default function OrderShow({
                                     aria-hidden="true"
                                 />
                                 Jalankan Ulang Agen
+                            </Button>
+                        )}
+                        {canCancelPreApproval && !isNeedsReview && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setCancelOpen(true)}
+                                className="h-11 rounded-[8px] border-[#FECDD3] bg-card text-xs font-medium text-[#BE123C] hover:bg-[#FFF1F2] hover:text-[#9F1239] md:h-9 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/50"
+                            >
+                                <XCircle
+                                    className="size-3.5"
+                                    aria-hidden="true"
+                                />
+                                Batalkan Pesanan
                             </Button>
                         )}
                         {isAwaitingPayment && canSimulatePayment && (
@@ -1093,14 +1135,28 @@ export default function OrderShow({
                                             </div>
                                         ))}
 
-                                    <Button
-                                        type="submit"
-                                        disabled={resolving}
-                                        className="rounded-[8px] bg-[#312E81] text-white hover:bg-[#1E1B4B]"
-                                    >
-                                        {resolving && <Spinner />}
-                                        Simpan & Lanjutkan Agen
-                                    </Button>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <Button
+                                            type="submit"
+                                            disabled={resolving}
+                                            className="h-11 rounded-[8px] bg-[#312E81] text-white hover:bg-[#1E1B4B] md:h-9"
+                                        >
+                                            {resolving && <Spinner />}
+                                            Simpan & Lanjutkan Agen
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            onClick={() => setCancelOpen(true)}
+                                            className="h-11 rounded-[8px] border-[#FECDD3] bg-card text-xs font-medium text-[#BE123C] hover:bg-[#FFF1F2] hover:text-[#9F1239] md:h-9 dark:border-rose-800 dark:text-rose-300 dark:hover:bg-rose-950/50"
+                                        >
+                                            <XCircle
+                                                className="size-3.5"
+                                                aria-hidden="true"
+                                            />
+                                            Batalkan Pesanan
+                                        </Button>
+                                    </div>
                                 </form>
                             </section>
                         )}
@@ -1744,6 +1800,55 @@ export default function OrderShow({
                             >
                                 {rejecting && <Spinner />}
                                 Konfirmasi Tolak
+                            </Button>
+                        </div>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>
+                            Batalkan Pesanan {order.order_code}
+                        </DialogTitle>
+                        <DialogDescription>
+                            Reservasi stok sementara (jika ada) akan dilepas dan
+                            pembeli akan diberi tahu bahwa pesanan dibatalkan.
+                            Catatan alasan hanya disimpan untuk audit internal.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={handleCancel} className="space-y-4">
+                        <div className="space-y-1.5">
+                            <Label htmlFor="cancel-reason">
+                                Alasan Pembatalan
+                            </Label>
+                            <Textarea
+                                id="cancel-reason"
+                                required
+                                rows={3}
+                                value={cancelReason}
+                                onChange={(e) =>
+                                    setCancelReason(e.target.value)
+                                }
+                                placeholder="Contoh: Produk tidak tersedia dan pembeli menolak alternatif."
+                            />
+                        </div>
+                        <div className="flex justify-end gap-2">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => setCancelOpen(false)}
+                            >
+                                Kembali
+                            </Button>
+                            <Button
+                                type="submit"
+                                variant="destructive"
+                                disabled={cancelling || !cancelReason.trim()}
+                            >
+                                {cancelling && <Spinner />}
+                                Konfirmasi Batalkan
                             </Button>
                         </div>
                     </form>

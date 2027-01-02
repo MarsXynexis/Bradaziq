@@ -959,3 +959,116 @@ test('settled payment sends only receipt PDF and shipping status follow-up witho
     expect($secondPayload)->not->toHaveKey('document')
         ->and($secondPayload['text'])->toBe('Mohon menunggu konfirmasi selanjutnya untuk status pengiriman');
 });
+
+test('admin can cancel NEEDS_REVIEW order, release soft reservations, log audit, and notify buyer without leaking reason', function () {
+    $admin = User::query()->where('email', 'admin@bradaziq.test')->firstOrFail();
+    $buyer = Buyer::query()->where('store_name', 'Toko Sumber Rejeki')->firstOrFail();
+    $indomie = Product::query()->where('sku', 'IND-GRG-40')->firstOrFail();
+    $availableBefore = $indomie->availableQty();
+
+    $order = SalesOrder::create([
+        'order_code' => 'SO-CANCEL-REV-01',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::WA_WEBHOOK,
+        'status' => OrderStatus::NEEDS_REVIEW,
+        'revision' => 1,
+        'total_amount' => 590000,
+        'anomaly_flags' => ['LOW_CONFIDENCE_MATCH'],
+    ]);
+    SalesOrderItem::create([
+        'sales_order_id' => $order->id,
+        'product_id' => null,
+        'raw_name' => 'om Sentot',
+        'requested_qty' => 3,
+        'fulfillable_qty' => 0,
+        'backorder_qty' => 0,
+        'unit_price' => 0,
+        'subtotal' => 0,
+    ]);
+    SalesOrderItem::create([
+        'sales_order_id' => $order->id,
+        'product_id' => $indomie->id,
+        'raw_name' => 'Indomie goreng',
+        'requested_qty' => 5,
+        'fulfillable_qty' => 5,
+        'backorder_qty' => 0,
+        'unit_price' => 118000,
+        'subtotal' => 590000,
+    ]);
+    app(InventoryService::class)->createSoftReservations($order->fresh());
+    expect($indomie->fresh()->availableQty())->toBe($availableBefore - 5);
+
+    $this->actingAs($admin)
+        ->post("/orders/{$order->id}/cancel", [
+            'reason' => 'Catatan internal: buyer menolak alternatif',
+        ])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+
+    $order->refresh();
+    expect($order->status)->toBe(OrderStatus::CANCELLED)
+        ->and($order->buyer_decision?->value)->toBe('CANCEL_ALL')
+        ->and($order->buyer_decision_source?->value)->toBe('MANUAL')
+        ->and($order->buyer_decision_note)->toBe('Catatan internal: buyer menolak alternatif')
+        ->and($indomie->fresh()->availableQty())->toBe($availableBefore)
+        ->and(AuditLog::query()->where('action', 'order.cancelled')->where('entity_id', $order->id)->exists())->toBeTrue()
+        ->and(AgentStep::query()->where('sales_order_id', $order->id)->where('tool_name', 'cancel_order')->exists())->toBeTrue();
+
+    $waOut = WaMessage::query()
+        ->where('sales_order_id', $order->id)
+        ->where('direction', MessageDirection::OUT)
+        ->latest('id')
+        ->firstOrFail();
+    expect($waOut->body)->toContain('telah dibatalkan')
+        ->and($waOut->body)->not->toContain('Catatan internal');
+});
+
+test('pre-approval cancel works on AGENT_FAILED with null buyer and rejects PENDING_APPROVAL or PAID orders', function () {
+    $admin = User::query()->where('email', 'admin@bradaziq.test')->firstOrFail();
+    $buyer = Buyer::query()->firstOrFail();
+
+    $failed = SalesOrder::create([
+        'order_code' => 'SO-CANCEL-FAIL-01',
+        'buyer_id' => null,
+        'source' => OrderSource::UPLOAD,
+        'status' => OrderStatus::AGENT_FAILED,
+        'revision' => 1,
+        'total_amount' => 0,
+    ]);
+
+    $this->actingAs($admin)
+        ->post("/orders/{$failed->id}/cancel", ['reason' => 'File bukan nota pesanan'])
+        ->assertRedirect()
+        ->assertSessionHas('success');
+    expect($failed->fresh()->status)->toBe(OrderStatus::CANCELLED);
+
+    $pending = SalesOrder::create([
+        'order_code' => 'SO-CANCEL-PEND-01',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::WA_WEBHOOK,
+        'status' => OrderStatus::PENDING_APPROVAL,
+        'revision' => 1,
+        'total_amount' => 100000,
+    ]);
+
+    $this->actingAs($admin)
+        ->post("/orders/{$pending->id}/cancel", ['reason' => 'Coba batalkan'])
+        ->assertRedirect()
+        ->assertSessionHas('error');
+    expect($pending->fresh()->status)->toBe(OrderStatus::PENDING_APPROVAL);
+
+    $paid = SalesOrder::create([
+        'order_code' => 'SO-CANCEL-PAID-01',
+        'buyer_id' => $buyer->id,
+        'source' => OrderSource::WA_WEBHOOK,
+        'status' => OrderStatus::PAID,
+        'revision' => 1,
+        'total_amount' => 100000,
+    ]);
+
+    $this->actingAs($admin)
+        ->post("/orders/{$paid->id}/cancel", ['reason' => 'Coba batalkan lunas'])
+        ->assertRedirect()
+        ->assertSessionHas('error');
+    expect($paid->fresh()->status)->toBe(OrderStatus::PAID);
+});

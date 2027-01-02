@@ -41,6 +41,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::post('orders/{salesOrder}/rerun', [SalesOrderController::class, 'rerun'])->middleware('throttle:10,1')->name('orders.rerun');
     Route::post('orders/{salesOrder}/approve', [SalesOrderController::class, 'approve'])->name('orders.approve');
     Route::post('orders/{salesOrder}/reject', [SalesOrderController::class, 'reject'])->name('orders.reject');
+    Route::post('orders/{salesOrder}/cancel', [SalesOrderController::class, 'cancel'])->name('orders.cancel');
     Route::post('orders/{salesOrder}/simulate-payment', [SalesOrderController::class, 'simulatePayment'])->name('orders.simulate-payment');
     Route::post('orders/{salesOrder}/ship', [SalesOrderController::class, 'ship'])->name('orders.ship');
     Route::post('orders/{salesOrder}/messages', [SalesOrderController::class, 'sendMessage'])->middleware('throttle:20,1')->name('orders.messages.send');

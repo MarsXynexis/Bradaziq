@@ -522,6 +522,26 @@ class SalesOrderController extends Controller
         return back()->with('success', "Pesanan {$salesOrder->order_code} ditolak dan reservasi stok dilepas.");
     }
 
+    public function cancel(Request $request, SalesOrder $salesOrder, OrderDecisionService $decisions): RedirectResponse
+    {
+        Gate::authorize('cancel', $salesOrder);
+
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'max:500'],
+        ]);
+
+        /** @var User $actor */
+        $actor = $request->user();
+
+        try {
+            $decisions->cancelOrder($salesOrder, $actor, (string) $validated['reason']);
+        } catch (DomainException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', "Pesanan {$salesOrder->order_code} telah dibatalkan dan reservasi stok dilepas.");
+    }
+
     public function simulatePayment(Request $request, SalesOrder $salesOrder, FulfillmentService $fulfillment): RedirectResponse
     {
         Gate::authorize('simulate-payment');
