@@ -94,6 +94,9 @@ export type WaMessageData = {
     body: string | null;
     payload: {
         buttons?: WaMessageButton[];
+        document_url?: string;
+        filename?: string;
+        mimetype?: string;
         [key: string]: unknown;
     } | null;
     status: string;

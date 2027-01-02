@@ -20,6 +20,7 @@ class OrderExpiryService
         private MidtransService $midtrans,
         private FulfillmentService $fulfillment,
         private WhatsAppService $whatsapp,
+        private WhatsAppMessageFormatter $formatter,
         private AgentStepRecorder $steps,
     ) {}
 
@@ -75,7 +76,7 @@ class OrderExpiryService
             if ($order->buyer !== null) {
                 $this->whatsapp->sendText(
                     $order->buyer,
-                    "Pesanan {$order->order_code} telah kedaluwarsa karena melewati batas waktu konfirmasi. Reservasi stok telah dilepas.",
+                    $this->formatter->orderExpired($order, 'melewati batas waktu konfirmasi'),
                     $order,
                     'order_expired',
                     [$order->order_code, 'Batas waktu konfirmasi terlampaui'],

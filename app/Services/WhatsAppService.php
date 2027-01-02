@@ -140,7 +140,7 @@ class WhatsAppService
                 ->map(fn (array $btn): string => "- {$btn['title']}")
                 ->implode("\n");
             $textWithOptions = $optionsText !== ''
-                ? "{$body}\n\nBalas pesan ini dengan salah satu pilihan:\n{$optionsText}"
+                ? "{$body}\n\n*Balas pesan ini dengan salah satu pilihan:*\n{$optionsText}"
                 : $body;
             $useButtons = (bool) config('services.baileys.use_buttons', true) && $baileysButtons !== [];
 
@@ -265,12 +265,20 @@ class WhatsAppService
         ?string $templateFallback = null,
         array $templateParams = [],
         string $mimetype = 'application/pdf',
+        ?string $fallbackText = null,
     ): WaMessage {
         $metaInfo = [
             'document_url' => $documentUrl,
             'filename' => $filename,
             'mimetype' => $mimetype,
         ];
+
+        $resolvedFallbackText = $fallbackText;
+        if ($resolvedFallbackText === null) {
+            $resolvedFallbackText = ($documentUrl !== '' && ! str_contains($caption, $documentUrl))
+                ? "{$caption}\n\nUnduh Dokumen PDF:\n{$documentUrl}"
+                : $caption;
+        }
 
         if ($buyer->channel === BuyerChannel::SIMULATOR) {
             return $this->storeSimulatorMessage($buyer, $order, MessageType::DOCUMENT, $caption, $metaInfo);
@@ -280,7 +288,7 @@ class WhatsAppService
             $httpBody = [
                 'to' => ltrim($buyer->phone, '+'),
                 'text' => $caption,
-                'fallback_text' => $caption,
+                'fallback_text' => $resolvedFallbackText,
             ];
 
             if (Storage::disk('local')->exists($localPath)) {
@@ -304,7 +312,7 @@ class WhatsAppService
             );
         }
 
-        return $this->sendText($buyer, $caption, $order, $templateFallback, $templateParams);
+        return $this->sendText($buyer, $resolvedFallbackText, $order, $templateFallback, $templateParams);
     }
 
     /**
