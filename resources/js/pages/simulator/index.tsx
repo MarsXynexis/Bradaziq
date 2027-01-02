@@ -335,7 +335,9 @@ export default function SimulatorIndex({
                                                                 )}
                                                             </span>
                                                         </div>
-                                                        <WaMessageContent message={msg} />
+                                                        <WaMessageContent
+                                                            message={msg}
+                                                        />
                                                         {buttons.length > 0 && (
                                                             <div className="mt-3 flex flex-wrap gap-2 border-t border-border pt-2.5">
                                                                 {buttons.map(

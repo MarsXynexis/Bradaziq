@@ -45,7 +45,8 @@ function renderFormattedLine(line: string, lineKey: number): ReactNode[] {
         } else if (match[3]) {
             const raw = match[3];
             const firstUnderscore = raw.indexOf('_');
-            const prefix = firstUnderscore > 0 ? raw.slice(0, firstUnderscore) : '';
+            const prefix =
+                firstUnderscore > 0 ? raw.slice(0, firstUnderscore) : '';
             const content = raw.slice(firstUnderscore + 1, -1);
 
             if (prefix) {
@@ -112,17 +113,25 @@ export function WaMessageContent({ message }: { message: WaMessageData }) {
                             className="inline-flex shrink-0 items-center gap-1 rounded-[6px] border border-border bg-card px-2.5 py-1.5 text-[11px] font-medium text-foreground transition-colors hover:bg-muted"
                         >
                             Buka PDF
-                            <ExternalLink className="size-3" aria-hidden="true" />
+                            <ExternalLink
+                                className="size-3"
+                                aria-hidden="true"
+                            />
                         </a>
                     )}
                 </div>
             )}
 
             {body !== '' && (
-                <div className="whitespace-pre-wrap break-words">
+                <div className="break-words whitespace-pre-wrap">
                     {lines.map((line, index) => (
-                        <div key={index} className={line === '' ? 'h-2' : undefined}>
-                            {line === '' ? null : renderFormattedLine(line, index)}
+                        <div
+                            key={index}
+                            className={line === '' ? 'h-2' : undefined}
+                        >
+                            {line === ''
+                                ? null
+                                : renderFormattedLine(line, index)}
                         </div>
                     ))}
                 </div>
